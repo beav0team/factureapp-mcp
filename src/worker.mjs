@@ -16,7 +16,7 @@
 // jamais de prix inventé, une clé d'idempotence par commande).
 
 const API = 'https://api.factureapp.ma'
-const VERSION = '1.0.0'
+const VERSION = '1.0.3'
 const PROTOCOLES = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 const DEFAUT = '2025-06-18'
 
@@ -88,7 +88,7 @@ const OUTILS = [
             type: 'object',
             properties: {
               article_id: { type: 'string', description: "Identifiant venu de l'outil catalogue." },
-              quantite: { type: 'number', exclusiveMinimum: 0 },
+              quantite: { type: 'number', exclusiveMinimum: 0, description: 'Quantité vendue, strictement positive.' },
             },
             required: ['article_id', 'quantite'],
             additionalProperties: false,
@@ -116,12 +116,16 @@ const OUTILS = [
     inputSchema: {
       type: 'object',
       properties: {
-        article_id: { type: 'string' },
+        article_id: { type: 'string', description: "Identifiant de l'article, venu de l'outil catalogue." },
         delta: { type: 'number', description: 'Positif pour une entrée, négatif pour une sortie. Jamais zéro.' },
-        motif: { type: 'string', enum: ['purchase', 'stocktake', 'adjustment'] },
+        motif: {
+          type: 'string',
+          enum: ['purchase', 'stocktake', 'adjustment'],
+          description: 'purchase = réception fournisseur, stocktake = inventaire, adjustment = correction.',
+        },
         note: { type: 'string', description: 'Texte libre, par exemple « Livraison fournisseur ».' },
         cout: { type: 'number', description: 'Coût unitaire HT pour une réception (facultatif).' },
-        idempotence: { type: 'string', maxLength: 120 },
+        idempotence: { type: 'string', maxLength: 120, description: 'Clé stable pour cette commande ; sans elle, le serveur en dérive une.' },
       },
       required: ['article_id', 'delta', 'motif'],
       additionalProperties: false,
@@ -136,14 +140,22 @@ const OUTILS = [
     inputSchema: {
       type: 'object',
       properties: {
-        type: { type: 'string', enum: ['facture', 'devis', 'bon_commande', 'ticket', 'avoir', 'proforma', 'acompte', 'regul', 'simplifiee', 'export'] },
-        statut: { type: 'string', enum: ['brouillon', 'emis'] },
+        type: {
+          type: 'string',
+          enum: ['facture', 'devis', 'bon_commande', 'ticket', 'avoir', 'proforma', 'acompte', 'regul', 'simplifiee', 'export'],
+          description: 'Ne garder qu’un type de document.',
+        },
+        statut: {
+          type: 'string',
+          enum: ['brouillon', 'emis'],
+          description: 'brouillon = en attente de confirmation, emis = numéroté et figé.',
+        },
         client: { type: 'string', description: 'Identifiant du client.' },
         depuis: { type: 'string', description: 'Date de création minimale, AAAA-MM-JJ.' },
         jusqua: { type: 'string', description: 'Date de création maximale, AAAA-MM-JJ.' },
         recherche: { type: 'string', description: 'Numéro, référence ou nom du client.' },
-        limite: { type: 'integer', minimum: 1, maximum: 200 },
-        offset: { type: 'integer', minimum: 0 },
+        limite: { type: 'integer', minimum: 1, maximum: 200, description: 'Documents par page (50 par défaut).' },
+        offset: { type: 'integer', minimum: 0, description: 'Documents à sauter, pour la page suivante.' },
       },
       additionalProperties: false,
     },
@@ -157,10 +169,10 @@ const OUTILS = [
     inputSchema: {
       type: 'object',
       properties: {
-        recherche: { type: 'string' },
-        role: { type: 'string', enum: ['client', 'fournisseur'] },
-        limite: { type: 'integer', minimum: 1, maximum: 200 },
-        offset: { type: 'integer', minimum: 0 },
+        recherche: { type: 'string', description: 'Nom, ICE ou téléphone.' },
+        role: { type: 'string', enum: ['client', 'fournisseur'], description: 'client par défaut ; fournisseur pour les achats.' },
+        limite: { type: 'integer', minimum: 1, maximum: 200, description: 'Fiches par page (200 au maximum).' },
+        offset: { type: 'integer', minimum: 0, description: 'Fiches à sauter, pour la page suivante.' },
       },
       additionalProperties: false,
     },
@@ -174,16 +186,16 @@ const OUTILS = [
     inputSchema: {
       type: 'object',
       properties: {
-        nom: { type: 'string', minLength: 1, maxLength: 160 },
-        adresse: { type: 'string' },
-        ice: { type: 'string', description: '15 chiffres.' },
-        if_fiscal: { type: 'string' },
-        rc: { type: 'string' },
-        patente: { type: 'string' },
-        cnss: { type: 'string' },
-        telephone: { type: 'string' },
-        email: { type: 'string' },
-        exonere_tva: { type: 'boolean' },
+        nom: { type: 'string', minLength: 1, maxLength: 160, description: 'Nom du client ; un nom déjà présent rend la fiche existante.' },
+        adresse: { type: 'string', description: 'Adresse postale (facultatif).' },
+        ice: { type: 'string', description: 'Identifiant commun de l’entreprise, 15 chiffres (facultatif).' },
+        if_fiscal: { type: 'string', description: 'Identifiant fiscal (facultatif).' },
+        rc: { type: 'string', description: 'Numéro du registre de commerce (facultatif).' },
+        patente: { type: 'string', description: 'Numéro de patente (facultatif).' },
+        cnss: { type: 'string', description: 'Numéro CNSS (facultatif).' },
+        telephone: { type: 'string', description: 'Téléphone (facultatif).' },
+        email: { type: 'string', description: 'Adresse électronique (facultatif).' },
+        exonere_tva: { type: 'boolean', description: 'Client exonéré de TVA (facultatif).' },
       },
       required: ['nom'],
       additionalProperties: false,
@@ -212,16 +224,17 @@ const OUTILS = [
     inputSchema: {
       type: 'object',
       properties: {
-        document_id: { type: 'string' },
+        document_id: { type: 'string', description: 'Identifiant du brouillon à modifier.' },
         entete: {
           type: 'object',
+          description: 'Champs à changer seulement : ceux qui manquent gardent leur valeur actuelle.',
           properties: {
-            type: { type: 'string', enum: ['facture', 'devis', 'bon_commande', 'ticket', 'proforma'] },
-            client_id: { type: 'string' },
-            reference: { type: 'string' },
-            note_client: { type: 'string' },
+            type: { type: 'string', enum: ['facture', 'devis', 'bon_commande', 'ticket', 'proforma'], description: 'Type du document.' },
+            client_id: { type: 'string', description: 'Client existant de la boutique ; vide = sans client.' },
+            reference: { type: 'string', description: 'Référence de la commande côté commerçant.' },
+            note_client: { type: 'string', description: 'Note imprimée sur le document.' },
             date_emission: { type: 'string', description: 'jj/mm/aaaa ; vide = aujourd’hui.' },
-            conditions_paiement: { type: 'string' },
+            conditions_paiement: { type: 'string', description: 'Par exemple « 30j » ou « comptant ».' },
           },
           additionalProperties: false,
         },
@@ -229,17 +242,18 @@ const OUTILS = [
           type: 'array',
           minItems: 1,
           maxItems: 100,
+          description: 'Remplace toutes les lignes du brouillon ; les prix sont relus au catalogue.',
           items: {
             type: 'object',
             properties: {
-              article_id: { type: 'string' },
-              quantite: { type: 'number', exclusiveMinimum: 0 },
+              article_id: { type: 'string', description: "Identifiant de l'article, venu de l'outil catalogue." },
+              quantite: { type: 'number', exclusiveMinimum: 0, description: 'Quantité vendue, strictement positive.' },
             },
             required: ['article_id', 'quantite'],
             additionalProperties: false,
           },
         },
-        idempotence: { type: 'string', maxLength: 120 },
+        idempotence: { type: 'string', maxLength: 120, description: 'Clé stable pour cette commande ; sans elle, le serveur en dérive une.' },
       },
       required: ['document_id', 'entete', 'lignes'],
       additionalProperties: false,
@@ -253,7 +267,7 @@ const OUTILS = [
       "Supprime un brouillon, jamais un document émis. Un second appel rend supprime = false sans erreur.",
     inputSchema: {
       type: 'object',
-      properties: { document_id: { type: 'string' } },
+      properties: { document_id: { type: 'string', description: 'Identifiant du brouillon à supprimer.' } },
       required: ['document_id'],
       additionalProperties: false,
     },
@@ -266,7 +280,10 @@ const OUTILS = [
       "Crée un brouillon identique à un document existant — pratique pour refaire la même facture à un autre client. La copie est toujours un brouillon.",
     inputSchema: {
       type: 'object',
-      properties: { document_id: { type: 'string' }, idempotence: { type: 'string', maxLength: 120 } },
+      properties: {
+        document_id: { type: 'string', description: 'Document à copier, brouillon ou émis.' },
+        idempotence: { type: 'string', maxLength: 120, description: 'Clé stable pour cette commande ; sans elle, le serveur en dérive une.' },
+      },
       required: ['document_id'],
       additionalProperties: false,
     },
@@ -280,9 +297,9 @@ const OUTILS = [
     inputSchema: {
       type: 'object',
       properties: {
-        document_id: { type: 'string' },
-        motif: { type: 'string', maxLength: 300 },
-        idempotence: { type: 'string', maxLength: 120 },
+        document_id: { type: 'string', description: 'Facture, ticket, simplifiée ou export émis à créditer.' },
+        motif: { type: 'string', maxLength: 300, description: 'Raison du crédit, imprimée sur l’avoir (facultatif).' },
+        idempotence: { type: 'string', maxLength: 120, description: 'Clé stable pour cette commande ; sans elle, le serveur en dérive une.' },
       },
       required: ['document_id'],
       additionalProperties: false,
@@ -296,7 +313,7 @@ const OUTILS = [
       "En-tête, lignes et paiements d'un document de la boutique du jeton. Lecture seule ; un document d'une autre boutique est refusé.",
     inputSchema: {
       type: 'object',
-      properties: { document_id: { type: 'string' } },
+      properties: { document_id: { type: 'string', description: "Identifiant du document, venu de lister_documents." } },
       required: ['document_id'],
       additionalProperties: false,
     },
