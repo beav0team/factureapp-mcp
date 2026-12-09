@@ -3,7 +3,7 @@
   "name": "ma.factureapp/facturation",
   "title": "FactureApp",
   "description": "Facturation et stock marocains : catalogue, brouillons et stock, sans émission.",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "websiteUrl": "https://factureapp.ma/mcp",
   "repository": {
     "url": "https://github.com/beav0team/factureapp-mcp",

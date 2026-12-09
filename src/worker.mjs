@@ -16,7 +16,7 @@
 // jamais de prix inventé, une clé d'idempotence par commande).
 
 const API = 'https://api.factureapp.ma'
-const VERSION = '1.0.3'
+const VERSION = '1.0.4'
 const PROTOCOLES = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 const DEFAUT = '2025-06-18'
 
@@ -307,6 +307,45 @@ const OUTILS = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
   },
   {
+    name: 'encaisser',
+    title: 'Encaisser un règlement',
+    description:
+      "Enregistre un paiement, total ou partiel, sur une facture, un ticket, un simplifié ou un export émis. Refusé sur un brouillon, sur un devis et au-delà du reste dû. N'émet jamais de document et ne touche à aucun compte bancaire.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        document_id: { type: 'string', description: "Identifiant du document, venu de lister_documents." },
+        montant: { type: 'number', exclusiveMinimum: 0, description: 'Montant encaissé, en dirhams, jamais supérieur au reste dû.' },
+        date_paiement: { type: 'string', description: 'jj/mm/aaaa ; vide = aujourd’hui.' },
+        moyen: {
+          type: 'string',
+          enum: ['cash', 'check', 'transfer', 'card'],
+          description: 'Espèces, chèque, virement ou carte.',
+        },
+        reference: { type: 'string', description: 'Numéro de chèque ou de virement (facultatif).' },
+        idempotence: { type: 'string', maxLength: 120, description: 'Clé stable pour cette commande ; sans elle, le serveur en dérive une.' },
+      },
+      required: ['document_id', 'montant'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  },
+  {
+    name: 'solde_client',
+    title: 'Solde d’un client',
+    description:
+      "Encours d'un client : total facturé, total payé, reste à payer, documents ouverts, retards et plus ancienne échéance. Répond à « combien me doit-il ? ».",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        client_id: { type: 'string', description: "Identifiant du client, venu de lister_clients." },
+      },
+      required: ['client_id'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, idempotentHint: true },
+  },
+  {
     name: 'lire_document',
     title: 'Relire un document',
     description:
@@ -521,6 +560,31 @@ async function executer(nom, args, jeton) {
       corps: {},
     })
     return r.statut === 200 || r.statut === 201 ? { content: [texte(r.donnees)] } : echec(r.donnees)
+  }
+
+  if (nom === 'encaisser') {
+    if (!args.document_id) return echec({ erreur: '« document_id » est obligatoire.' })
+    if (typeof args.montant !== 'number' || !(args.montant > 0)) {
+      return echec({ erreur: '« montant » doit être un nombre strictement positif.' })
+    }
+    const r = await appelerApi(`/v1/documents/${encodeURIComponent(args.document_id)}/paiements`, {
+      methode: 'POST',
+      jeton,
+      idempotence: await cle(args),
+      corps: {
+        montant: args.montant,
+        date_paiement: args.date_paiement ?? null,
+        moyen: args.moyen ?? null,
+        reference: args.reference ?? null,
+      },
+    })
+    return r.statut === 200 || r.statut === 201 ? { content: [texte(r.donnees)] } : echec(r.donnees)
+  }
+
+  if (nom === 'solde_client') {
+    if (!args.client_id) return echec({ erreur: '« client_id » est obligatoire.' })
+    const r = await appelerApi(`/v1/clients/${encodeURIComponent(args.client_id)}/solde`, { jeton })
+    return r.statut === 200 ? { content: [texte(r.donnees)] } : echec(r.donnees)
   }
 
   if (nom === 'creer_avoir') {
