@@ -34,6 +34,9 @@ Règles que ce serveur ne transmet pas au modèle :
 - Un document émis ne se réécrit pas : il se corrige par un avoir, qui n'est pas
   exposé ici.
 - Un jeton ne voit qu'une boutique. Un article d'une autre boutique est refusé.
+- Vous pouvez lister et chercher documents et clients, corriger ou supprimer un
+  brouillon, le dupliquer, et créer l'avoir d'une facture émise. Un brouillon
+  supprimé ou dupliqué ne touche jamais un document émis.
 - En cas de 429, attendez Retry-After (60 s) avant de réessayer.
 
 Le catalogue et les commandes du commerçant sont en français ou en arabe ;
@@ -121,6 +124,167 @@ const OUTILS = [
         idempotence: { type: 'string', maxLength: 120 },
       },
       required: ['article_id', 'delta', 'motif'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  },
+  {
+    name: 'lister_documents',
+    title: 'Lister les documents',
+    description:
+      "Documents de la boutique, du plus récent au plus ancien : type, statut, client, période, recherche par numéro ou nom. Paginé (50 par défaut, 200 au maximum). À appeler avant « relire » quand l'identifiant n'est pas connu.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        type: { type: 'string', enum: ['facture', 'devis', 'bon_commande', 'ticket', 'avoir', 'proforma', 'acompte', 'regul', 'simplifiee', 'export'] },
+        statut: { type: 'string', enum: ['brouillon', 'emis'] },
+        client: { type: 'string', description: 'Identifiant du client.' },
+        depuis: { type: 'string', description: 'Date de création minimale, AAAA-MM-JJ.' },
+        jusqua: { type: 'string', description: 'Date de création maximale, AAAA-MM-JJ.' },
+        recherche: { type: 'string', description: 'Numéro, référence ou nom du client.' },
+        limite: { type: 'integer', minimum: 1, maximum: 200 },
+        offset: { type: 'integer', minimum: 0 },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, idempotentHint: true },
+  },
+  {
+    name: 'lister_clients',
+    title: 'Lister les clients',
+    description:
+      "Clients de la boutique, avec ICE, IF, téléphone et régime de TVA. Recherche par nom, ICE ou téléphone. Sert à retrouver l'identifiant avant un brouillon.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        recherche: { type: 'string' },
+        role: { type: 'string', enum: ['client', 'fournisseur'] },
+        limite: { type: 'integer', minimum: 1, maximum: 200 },
+        offset: { type: 'integer', minimum: 0 },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, idempotentHint: true },
+  },
+  {
+    name: 'creer_client',
+    title: 'Créer un client',
+    description:
+      "Crée un client dans la boutique. Un nom déjà présent rend la fiche existante avec existant = true : réessayer ne crée pas de doublon.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        nom: { type: 'string', minLength: 1, maxLength: 160 },
+        adresse: { type: 'string' },
+        ice: { type: 'string', description: '15 chiffres.' },
+        if_fiscal: { type: 'string' },
+        rc: { type: 'string' },
+        patente: { type: 'string' },
+        cnss: { type: 'string' },
+        telephone: { type: 'string' },
+        email: { type: 'string' },
+        exonere_tva: { type: 'boolean' },
+      },
+      required: ['nom'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  },
+  {
+    name: 'etat_stock',
+    title: 'État du stock',
+    description:
+      "Stock par article, articles sous leur seuil de réapprovisionnement, et valeur du stock. Répond à « qu'est-ce qui manque ? » sans sortir le catalogue entier.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        alerte: { type: 'boolean', description: 'Ne garder que les articles sous leur seuil.' },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, idempotentHint: true },
+  },
+  {
+    name: 'modifier_brouillon',
+    title: 'Modifier un brouillon',
+    description:
+      "Remplace les lignes et l'en-tête d'un brouillon avec le même calcul que la création. Refusé dès que le document est émis : un document émis se corrige par un avoir.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        document_id: { type: 'string' },
+        entete: {
+          type: 'object',
+          properties: {
+            type: { type: 'string', enum: ['facture', 'devis', 'bon_commande', 'ticket', 'proforma'] },
+            client_id: { type: 'string' },
+            reference: { type: 'string' },
+            note_client: { type: 'string' },
+            date_emission: { type: 'string', description: 'jj/mm/aaaa ; vide = aujourd’hui.' },
+            conditions_paiement: { type: 'string' },
+          },
+          additionalProperties: false,
+        },
+        lignes: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 100,
+          items: {
+            type: 'object',
+            properties: {
+              article_id: { type: 'string' },
+              quantite: { type: 'number', exclusiveMinimum: 0 },
+            },
+            required: ['article_id', 'quantite'],
+            additionalProperties: false,
+          },
+        },
+        idempotence: { type: 'string', maxLength: 120 },
+      },
+      required: ['document_id', 'entete', 'lignes'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  },
+  {
+    name: 'supprimer_brouillon',
+    title: 'Supprimer un brouillon',
+    description:
+      "Supprime un brouillon, jamais un document émis. Un second appel rend supprime = false sans erreur.",
+    inputSchema: {
+      type: 'object',
+      properties: { document_id: { type: 'string' } },
+      required: ['document_id'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+  },
+  {
+    name: 'dupliquer_document',
+    title: 'Dupliquer un document',
+    description:
+      "Crée un brouillon identique à un document existant — pratique pour refaire la même facture à un autre client. La copie est toujours un brouillon.",
+    inputSchema: {
+      type: 'object',
+      properties: { document_id: { type: 'string' }, idempotence: { type: 'string', maxLength: 120 } },
+      required: ['document_id'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  },
+  {
+    name: 'creer_avoir',
+    title: 'Créer un avoir',
+    description:
+      "Crée le brouillon d'avoir d'une facture, d'un ticket, d'une simplifiée ou d'un export émis. La référence au numéro d'origine est posée automatiquement. L'avoir reste un brouillon à confirmer.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        document_id: { type: 'string' },
+        motif: { type: 'string', maxLength: 300 },
+        idempotence: { type: 'string', maxLength: 120 },
+      },
+      required: ['document_id'],
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
@@ -272,6 +436,85 @@ async function executer(nom, args, jeton) {
       corps,
     })
     return r.statut === 200 ? { content: [texte(r.donnees)] } : echec(r.donnees)
+  }
+
+  if (nom === 'lister_documents') {
+    const q = new URLSearchParams()
+    for (const k of ['type', 'statut', 'client', 'depuis', 'jusqua', 'recherche']) {
+      if (args[k] !== undefined && args[k] !== '') q.set(k, String(args[k]))
+    }
+    if (args.limite) q.set('limite', String(args.limite))
+    if (args.offset) q.set('offset', String(args.offset))
+    const r = await appelerApi(`/v1/documents${q.size ? `?${q}` : ''}`, { jeton })
+    return r.statut === 200 ? { content: [texte(r.donnees)] } : echec(r.donnees)
+  }
+
+  if (nom === 'lister_clients') {
+    const q = new URLSearchParams()
+    for (const k of ['recherche', 'role']) {
+      if (args[k] !== undefined && args[k] !== '') q.set(k, String(args[k]))
+    }
+    if (args.limite) q.set('limite', String(args.limite))
+    if (args.offset) q.set('offset', String(args.offset))
+    const r = await appelerApi(`/v1/clients${q.size ? `?${q}` : ''}`, { jeton })
+    return r.statut === 200 ? { content: [texte(r.donnees)] } : echec(r.donnees)
+  }
+
+  if (nom === 'creer_client') {
+    if (typeof args.nom !== 'string' || !args.nom.trim()) return echec({ erreur: '« nom » est obligatoire.' })
+    const r = await appelerApi('/v1/clients', { methode: 'POST', jeton, corps: args })
+    return r.statut === 200 || r.statut === 201 ? { content: [texte(r.donnees)] } : echec(r.donnees)
+  }
+
+  if (nom === 'etat_stock') {
+    const r = await appelerApi(`/v1/stock${args.alerte ? '?alerte=true' : ''}`, { jeton })
+    return r.statut === 200 ? { content: [texte(r.donnees)] } : echec(r.donnees)
+  }
+
+  if (nom === 'modifier_brouillon') {
+    if (!args.document_id) return echec({ erreur: '« document_id » est obligatoire.' })
+    if (!args.entete || typeof args.entete !== 'object') return echec({ erreur: '« entete » doit être un objet.' })
+    if (!Array.isArray(args.lignes) || args.lignes.length < 1 || args.lignes.length > 100) {
+      return echec({ erreur: '« lignes » doit contenir 1 à 100 articles.' })
+    }
+    const r = await appelerApi(`/v1/brouillons/${encodeURIComponent(args.document_id)}`, {
+      methode: 'PATCH',
+      jeton,
+      idempotence: await cle(args),
+      corps: { entete: args.entete, lignes: args.lignes.map(({ article_id, quantite }) => ({ article_id, quantite })) },
+    })
+    return r.statut === 200 ? { content: [texte(r.donnees)] } : echec(r.donnees)
+  }
+
+  if (nom === 'supprimer_brouillon') {
+    if (!args.document_id) return echec({ erreur: '« document_id » est obligatoire.' })
+    const r = await appelerApi(`/v1/brouillons/${encodeURIComponent(args.document_id)}`, {
+      methode: 'DELETE',
+      jeton,
+    })
+    return r.statut === 200 ? { content: [texte(r.donnees)] } : echec(r.donnees)
+  }
+
+  if (nom === 'dupliquer_document') {
+    if (!args.document_id) return echec({ erreur: '« document_id » est obligatoire.' })
+    const r = await appelerApi(`/v1/documents/${encodeURIComponent(args.document_id)}/dupliquer`, {
+      methode: 'POST',
+      jeton,
+      idempotence: await cle(args),
+      corps: {},
+    })
+    return r.statut === 200 || r.statut === 201 ? { content: [texte(r.donnees)] } : echec(r.donnees)
+  }
+
+  if (nom === 'creer_avoir') {
+    if (!args.document_id) return echec({ erreur: '« document_id » est obligatoire.' })
+    const r = await appelerApi(`/v1/documents/${encodeURIComponent(args.document_id)}/avoir`, {
+      methode: 'POST',
+      jeton,
+      idempotence: await cle(args),
+      corps: { motif: args.motif ?? '' },
+    })
+    return r.statut === 200 || r.statut === 201 ? { content: [texte(r.donnees)] } : echec(r.donnees)
   }
 
   if (nom === 'lire_document') {
