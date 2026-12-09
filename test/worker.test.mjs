@@ -91,6 +91,21 @@ test('tools/list expose treize outils sans champ prix', async () => {
   assert.ok(!JSON.stringify(result.tools).includes('"prix"'))
 })
 
+test('chaque argument porte sa description', async () => {
+  const r = await poster({ jsonrpc: '2.0', id: 20, method: 'tools/list' })
+  const { result } = await r.json()
+  const sans = []
+  const visiter = (schema, chemin) => {
+    for (const [nom, prop] of Object.entries(schema.properties ?? {})) {
+      if (!prop.description) sans.push(`${chemin}.${nom}`)
+      visiter(prop, `${chemin}.${nom}`)
+      if (prop.items) visiter(prop.items, `${chemin}.${nom}[]`)
+    }
+  }
+  for (const outil of result.tools) visiter(outil.inputSchema ?? {}, outil.name)
+  assert.deepEqual(sans, [], 'arguments sans description')
+})
+
 test('sans jeton, l’outil refuse et explique la marche à suivre', async () => {
   const r = await poster({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'catalogue', arguments: {} } })
   const { result } = await r.json()
