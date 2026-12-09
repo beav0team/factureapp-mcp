@@ -2,19 +2,22 @@
 
 > **English summary** — A remote [Model Context Protocol](https://modelcontextprotocol.io)
 > server for FactureApp, a Moroccan invoicing and inventory app. It exposes a
-> shop's catalogue, article search, draft creation, stock movements and document
-> reads to Claude, ChatGPT or n8n, authenticated with a per-shop `fb_…` token.
+> shop's catalogue, documents, clients and stock, and the draft lifecycle —
+> create, edit, delete, duplicate, credit — to Claude, ChatGPT or n8n,
+> authenticated with a per-shop `fb_…` token. Thirteen tools.
 > It is a thin relay over the public REST API: no business rule lives here, and
 > **it cannot emit an invoice** — a draft is always confirmed by the shop owner
 > in the app. Published in the official MCP Registry as
 > `ma.factureapp/facturation`. MIT.
 
 [![FactureApp MCP connector](https://glama.ai/mcp/connectors/ma.factureapp.mcp/facture-app/badges/score.svg)](https://glama.ai/mcp/connectors/ma.factureapp.mcp/facture-app)
+[![mcptry](https://mcptry.com/badge/ma.factureapp/facturation)](https://mcptry.com/servers/ma.factureapp/facturation)
 
 Serveur MCP distant pour **FactureApp**, le logiciel de facturation et de
 gestion de stock marocain. Il permet à un assistant — Claude, ChatGPT, n8n — de
-lire le catalogue d'une boutique, retrouver un article, préparer un brouillon de
-facture ou de devis, ajuster le stock et relire un document.
+lire le catalogue, les documents, les clients et le stock d'une boutique, et
+mener le cycle de vie d'un brouillon — créer, corriger, supprimer, dupliquer,
+créditer par un avoir. Treize outils.
 
 - Adresse : `https://mcp.factureapp.ma/mcp` (transport Streamable HTTP)
 - Registre officiel : `ma.factureapp/facturation`
