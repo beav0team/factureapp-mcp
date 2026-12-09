@@ -333,6 +333,17 @@ export default {
       return new Response(null, { status: 204, headers: CORS })
     }
 
+    // Preuve de propriété demandée par Glama (revendication de la fiche).
+    // Ce jeton est public par nature : il ne fait que prouver que le Worker
+    // qui sert l'endpoint est bien celui de la fiche. Il doit rester en ligne.
+    const GLAMA = {
+      $schema: 'https://glama.ai/mcp/schemas/connector.json',
+      claim: 'glama_claim_zzVc20_cLM0i597SgGqynmVUNOdxXjpR',
+    }
+    if (url.pathname === '/mcp/.well-known/glama.json' || url.pathname === '/.well-known/glama.json') {
+      return reponse(GLAMA)
+    }
+
     if (url.pathname === '/' || url.pathname === '/health') {
       return reponse({
         nom: 'FactureApp — serveur MCP',
