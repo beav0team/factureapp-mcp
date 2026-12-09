@@ -29,6 +29,14 @@ facture ou de devis, ajuster le stock et relire un document.
 | `rechercher_article` | Cinq candidats pour un mot du commerçant (arabe, darija, français) |
 | `creer_brouillon` | Facture, devis, bon de commande, ticket ou proforma — sans prix |
 | `mouvement_stock` | Réception, inventaire ou correction |
+| `lister_documents` | Documents filtrés par type, statut, client, période ou texte |
+| `lister_clients` | Clients, recherche par nom, ICE ou téléphone |
+| `creer_client` | Crée un client ; un nom déjà présent rend la fiche existante |
+| `etat_stock` | Stock, articles sous leur seuil, valeur du stock |
+| `modifier_brouillon` | Remplace les lignes d'un brouillon |
+| `supprimer_brouillon` | Supprime un brouillon, jamais un document émis |
+| `dupliquer_document` | Copie un document en brouillon |
+| `creer_avoir` | Crée l'avoir d'une facture émise |
 | `lire_document` | En-tête, lignes et paiements d'un document de la boutique |
 
 Le serveur **n'émet jamais** : un brouillon est relu et confirmé dans
