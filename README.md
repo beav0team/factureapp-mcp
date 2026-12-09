@@ -4,7 +4,7 @@
 > server for FactureApp, a Moroccan invoicing and inventory app. It exposes a
 > shop's catalogue, documents, clients and stock, and the draft lifecycle —
 > create, edit, delete, duplicate, credit — to Claude, ChatGPT or n8n,
-> authenticated with a per-shop `fb_…` token. Thirteen tools.
+> authenticated with a per-shop `fb_…` token. Fifteen tools.
 > It is a thin relay over the public REST API: no business rule lives here, and
 > **it cannot emit an invoice** — a draft is always confirmed by the shop owner
 > in the app. Published in the official MCP Registry as
@@ -17,7 +17,7 @@ Serveur MCP distant pour **FactureApp**, le logiciel de facturation et de
 gestion de stock marocain. Il permet à un assistant — Claude, ChatGPT, n8n — de
 lire le catalogue, les documents, les clients et le stock d'une boutique, et
 mener le cycle de vie d'un brouillon — créer, corriger, supprimer, dupliquer,
-créditer par un avoir. Treize outils.
+créditer par un avoir — et suivre l'encours d'un client. Quinze outils.
 
 - Adresse : `https://mcp.factureapp.ma/mcp` (transport Streamable HTTP)
 - Registre officiel : `ma.factureapp/facturation`
@@ -40,6 +40,8 @@ créditer par un avoir. Treize outils.
 | `supprimer_brouillon` | Supprime un brouillon, jamais un document émis |
 | `dupliquer_document` | Copie un document en brouillon |
 | `creer_avoir` | Crée l'avoir d'une facture émise |
+| `encaisser` | Enregistre un règlement total ou partiel sur un document émis |
+| `solde_client` | Encours d'un client : facturé, payé, reste, retards |
 | `lire_document` | En-tête, lignes et paiements d'un document de la boutique |
 
 Le serveur **n'émet jamais** : un brouillon est relu et confirmé dans
