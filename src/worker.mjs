@@ -367,14 +367,98 @@ const CORS = {
   'access-control-max-age': '86400',
 }
 
+const LIEN =
+  '</.well-known/mcp/server-card.json>; rel="describedby", ' +
+  '<https://factureapp.ma/.well-known/api-catalog>; rel="api-catalog"'
+
 const enTete = {
   'content-type': 'application/json; charset=utf-8',
   'cache-control': 'no-store',
   'x-content-type-options': 'nosniff',
+  // Découverte : la carte du serveur sur ce domaine, et le catalogue d'API du
+  // site (RFC 9727), tous deux lisibles sans connaître l'adresse.
+  link: LIEN,
   ...CORS,
 }
 
 const reponse = (corps, statut = 200) => new Response(JSON.stringify(corps), { status: statut, headers: enTete })
+
+// Carte du serveur MCP (SEP-1649), publiée ici et sur le site. Elle doit rester
+// la même que `docs/.well-known/mcp/server-card.json` : `check-site.mjs`
+// compare la version des deux.
+function carte() {
+  return {
+    serverInfo: {
+      name: 'factureapp',
+      title: 'FactureApp — facturation et stock',
+      version: VERSION,
+    },
+    description:
+      "Serveur MCP de FactureApp, logiciel de facturation et de gestion de stock pour le Maroc. Quinze outils : lire le catalogue, retrouver un article, préparer un brouillon, enregistrer un encaissement, régler la date d'échéance, ajuster le stock, relire un document et le solde d'un client. L'émission reste humaine — un document n'existe qu'après confirmation dans l'application.",
+    url: 'https://mcp.factureapp.ma/mcp',
+    transport: { type: 'streamable-http', endpoint: 'https://mcp.factureapp.ma/mcp' },
+    capabilities: { tools: true, resources: false, prompts: false },
+    authentication: {
+      type: 'bearer',
+      header: 'Authorization',
+      tokenPrefix: 'fb_',
+      documentation: 'https://factureapp.ma/mcp',
+    },
+  }
+}
+
+// Ce domaine n'a pas de pages à explorer : il répond du JSON-RPC sur /mcp.
+// Rien n'est interdit, entraînement compris — c'est un service public.
+const ROBOTS = `# FactureApp — serveur MCP (JSON-RPC sur /mcp). Aucune page à explorer :
+# la carte du serveur est à /.well-known/mcp/server-card.json et la
+# documentation à https://factureapp.ma/mcp. Tout est autorisé.
+User-agent: *
+Content-Signal: search=yes, ai-input=yes, ai-train=yes
+Allow: /
+
+User-agent: GPTBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: ClaudeBot
+User-agent: Claude-User
+User-agent: PerplexityBot
+User-agent: CCBot
+Allow: /
+`
+
+// Représentation Markdown du serveur, pour un agent qui demande
+// `Accept: text/markdown`. Construite depuis OUTILS : pas de liste à tenir à
+// jour à la main quand un outil s'ajoute.
+function markdown() {
+  const outils = OUTILS.map(({ name, title }) => `- \`${name}\` — ${title}`).join('\n')
+  return `# FactureApp — serveur MCP
+
+> Serveur MCP (Model Context Protocol) du logiciel de facturation et de gestion
+> de stock marocain FactureApp. Transport Streamable HTTP, JSON-RPC 2.0, sans
+> session. Il relaie l'API de boutique : aucun prix, aucune TVA et aucun stock
+> ne sont calculés ici.
+
+- **Adresse** : https://mcp.factureapp.ma/mcp (POST)
+- **Authentification** : \`Authorization: Bearer fb_…\`, jeton créé dans
+  l'application, Paramètres → Accès API (https://factureapp.ma/app/parametres/api)
+- **Carte du serveur** : /.well-known/mcp/server-card.json
+- **Documentation** : https://factureapp.ma/mcp
+- **API sous-jacente** : https://api.factureapp.ma/v1 (OpenAPI à
+  https://api.factureapp.ma/v1/openapi.json)
+
+## Ce que le serveur refuse
+
+- Aucun outil n'émet de document : un brouillon est relu et confirmé par le
+  commerçant dans l'application, qui lui donne son numéro et son PDF.
+- Les prix viennent du catalogue ; un article et une quantité suffisent.
+- Un jeton ne voit qu'une boutique.
+- Un document émis se corrige par un avoir, jamais par une réécriture.
+
+## Outils (${OUTILS.length})
+
+${outils}
+`
+}
 
 const protocole = (demande) =>
   PROTOCOLES.includes(demande) ? demande : DEFAUT
@@ -668,7 +752,37 @@ export default {
       return reponse(GLAMA)
     }
 
+    if (url.pathname === '/robots.txt') {
+      return new Response(ROBOTS, {
+        headers: {
+          'content-type': 'text/plain; charset=utf-8',
+          'cache-control': 'public, max-age=3600',
+          'x-content-type-options': 'nosniff',
+          link: LIEN,
+          ...CORS,
+        },
+      })
+    }
+
+    if (url.pathname === '/.well-known/mcp/server-card.json' || url.pathname === '/.well-known/mcp.json') {
+      return new Response(JSON.stringify(carte()), {
+        headers: { ...enTete, 'cache-control': 'public, max-age=3600' },
+      })
+    }
+
     if (url.pathname === '/' || url.pathname === '/health') {
+      if (/\btext\/markdown\b/i.test(request.headers.get('accept') ?? '')) {
+        return new Response(markdown(), {
+          headers: {
+            'content-type': 'text/markdown; charset=utf-8',
+            'cache-control': 'public, max-age=3600',
+            vary: 'Accept',
+            'x-content-type-options': 'nosniff',
+            link: LIEN,
+            ...CORS,
+          },
+        })
+      }
       return reponse({
         nom: 'FactureApp — serveur MCP',
         version: VERSION,
