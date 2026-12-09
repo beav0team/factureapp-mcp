@@ -1,0 +1,24 @@
+{
+  "name": "factureapp-mcp",
+  "version": "1.0.1",
+  "description": "Serveur MCP de FactureApp : catalogue, brouillons, stock et documents pour un assistant.",
+  "type": "module",
+  "license": "MIT",
+  "main": "src/worker.mjs",
+  "scripts": {
+    "test": "node --test",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "facturation",
+    "maroc",
+    "invoicing",
+    "cloudflare-worker"
+  ]
+}

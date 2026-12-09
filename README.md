@@ -1,0 +1,102 @@
+# FactureApp — serveur MCP
+
+> **English summary** — A remote [Model Context Protocol](https://modelcontextprotocol.io)
+> server for FactureApp, a Moroccan invoicing and inventory app. It exposes a
+> shop's catalogue, article search, draft creation, stock movements and document
+> reads to Claude, ChatGPT or n8n, authenticated with a per-shop `fb_…` token.
+> It is a thin relay over the public REST API: no business rule lives here, and
+> **it cannot emit an invoice** — a draft is always confirmed by the shop owner
+> in the app. Published in the official MCP Registry as
+> `ma.factureapp/facturation`. MIT.
+
+Serveur MCP distant pour **FactureApp**, le logiciel de facturation et de
+gestion de stock marocain. Il permet à un assistant — Claude, ChatGPT, n8n — de
+lire le catalogue d'une boutique, retrouver un article, préparer un brouillon de
+facture ou de devis, ajuster le stock et relire un document.
+
+- Adresse : `https://mcp.factureapp.ma/mcp` (transport Streamable HTTP)
+- Registre officiel : `ma.factureapp/facturation`
+- Documentation : <https://factureapp.ma/mcp> · API : <https://factureapp.ma/api>
+
+## Ce qu'il fait, ce qu'il refuse
+
+| Outil | Ce qu'il fait |
+|---|---|
+| `catalogue` | Boutique, articles, prix, unité, stock, TVA par défaut |
+| `rechercher_article` | Cinq candidats pour un mot du commerçant (arabe, darija, français) |
+| `creer_brouillon` | Facture, devis, bon de commande, ticket ou proforma — sans prix |
+| `mouvement_stock` | Réception, inventaire ou correction |
+| `lire_document` | En-tête, lignes et paiements d'un document de la boutique |
+
+Le serveur **n'émet jamais** : un brouillon est relu et confirmé dans
+l'application, où il reçoit son numéro et son PDF. Les prix et la TVA viennent
+du catalogue, jamais du modèle. Un jeton ne voit qu'une boutique.
+
+## Authentification
+
+Un jeton par boutique, créé dans **Paramètres → Accès API** de l'application :
+
+- portée `lecture` : catalogue, recherche, relecture ;
+- portée `ecriture` : la lecture, plus les brouillons et le stock.
+
+Le jeton voyage en `Authorization: Bearer fb_…`. Il est révocable à tout
+moment ; cinq jetons actifs au plus par boutique. Limites : 60 appels par
+minute et 5 000 par 24 heures.
+
+## Brancher un client
+
+```json
+{
+  "mcpServers": {
+    "factureapp": {
+      "type": "http",
+      "url": "https://mcp.factureapp.ma/mcp",
+      "headers": { "Authorization": "Bearer fb_…" }
+    }
+  }
+}
+```
+
+Pour un connecteur qui demande une URL et un en-tête, ce sont les deux valeurs
+ci-dessus. Vérifier que le serveur répond :
+
+```bash
+curl -s https://mcp.factureapp.ma/mcp \
+  -H "content-type: application/json" \
+  -H "accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'
+```
+
+## Ce que fait ce dépôt
+
+Le Worker relaie chaque outil vers `https://api.factureapp.ma/v1` avec le jeton
+du client. Il ne connaît ni prix, ni règle métier, ni base de données : tout
+vit dans l'API. C'est volontaire — un serveur MCP qui recopierait les règles
+finirait par diverger.
+
+Ce dépôt publie **le serveur**, pas le produit : l'application, la base et
+l'API restent privées.
+
+## Développer
+
+```bash
+node --test          # tests, sans réseau
+npx wrangler dev     # serveur local sur http://localhost:8787/mcp
+```
+
+Les tests simulent l'API : aucun jeton ni accès réseau n'est nécessaire.
+
+## Déployer le vôtre
+
+`wrangler.toml` route le Worker sur `mcp.factureapp.ma`. Pour votre propre
+domaine, changez la route et `compatibility_date`, puis :
+
+```bash
+npx wrangler deploy
+```
+
+Le serveur reste sans état : une requête, une réponse JSON, pas de session.
+
+## Licence
+
+MIT — voir [LICENSE](LICENSE).

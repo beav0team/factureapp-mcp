@@ -1,0 +1,7 @@
+name = "factureapp-mcp"
+main = "src/worker.mjs"
+compatibility_date = "2026-12-01"
+
+routes = [
+  { pattern = "mcp.factureapp.ma", custom_domain = true }
+]

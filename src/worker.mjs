@@ -1,0 +1,384 @@
+// Serveur MCP de FactureApp — le même API, en Model Context Protocol.
+//
+// `mcp.factureapp.ma/mcp` parle JSON-RPC 2.0 sur le transport « Streamable
+// HTTP » du protocole : un POST, une réponse JSON. Pas de session, pas d'état,
+// pas de flux SSE — un Worker Cloudflare n'a rien à garder entre deux appels,
+// et le protocole autorise explicitement cette forme.
+//
+// Le Worker n'a AUCUNE règle métier : il relaie vers `api.factureapp.ma/v1`,
+// avec le jeton `fb_…` de la boutique que le client MCP présente en
+// `Authorization: Bearer`. Prix, TVA, stock, idempotence et quotas restent
+// dans la base. Ce qui n'existe pas côté API — l'émission — n'existe pas ici.
+//
+// Pourquoi un serveur MCP alors que l'API a un OpenAPI : parce que Claude,
+// ChatGPT et n8n savent brancher un serveur MCP sans lire une spec, et parce
+// qu'un agent y trouve les règles écrites pour lui (brouillon seulement,
+// jamais de prix inventé, une clé d'idempotence par commande).
+
+const API = 'https://api.factureapp.ma'
+const VERSION = '1.0.0'
+const PROTOCOLES = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
+const DEFAUT = '2025-06-18'
+
+const INSTRUCTIONS = `FactureApp est un logiciel de facturation et de gestion de stock marocain.
+
+Règles que ce serveur ne transmet pas au modèle :
+
+- Les prix et la TVA viennent du catalogue de la boutique. N'inventez jamais un
+  prix et ne l'envoyez jamais : les outils n'acceptent qu'un article et une
+  quantité.
+- Aucun outil n'émet de document. Un brouillon doit être relu et confirmé par le
+  commerçant dans l'application ; c'est là qu'il reçoit son numéro et son PDF.
+- Un même appel rejoué doit porter la même clé d'idempotence. Si vous n'en
+  fournissez pas, le serveur en dérive une des arguments et de la date du jour.
+- Un document émis ne se réécrit pas : il se corrige par un avoir, qui n'est pas
+  exposé ici.
+- Un jeton ne voit qu'une boutique. Un article d'une autre boutique est refusé.
+- En cas de 429, attendez Retry-After (60 s) avant de réessayer.
+
+Le catalogue et les commandes du commerçant sont en français ou en arabe ;
+répondez dans la langue de la conversation.`
+
+const OUTILS = [
+  {
+    name: 'catalogue',
+    title: 'Lire le catalogue',
+    description:
+      "Boutique et articles avec prix, unité, stock et TVA par défaut. À appeler avant toute écriture : les identifiants d'articles et les prix viennent d'ici, jamais du modèle.",
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, idempotentHint: true },
+  },
+  {
+    name: 'rechercher_article',
+    title: 'Retrouver un article',
+    description:
+      "Cinq candidats au plus pour un mot du commerçant, du meilleur au moins bon, avec un score et l'alias reconnu. Sert quand un article est nommé en darija ou approximativement.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        texte: { type: 'string', description: 'Le mot ou la phrase du commerçant (arabe, darija ou français).' },
+      },
+      required: ['texte'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, idempotentHint: true },
+  },
+  {
+    name: 'creer_brouillon',
+    title: 'Préparer un brouillon',
+    description:
+      "Crée un brouillon de facture, devis, bon de commande, ticket ou proforma. Il n'est pas émis : le commerçant le relit et le confirme dans l'application, où il reçoit son numéro.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        type: {
+          type: 'string',
+          enum: ['facture', 'devis', 'bon_commande', 'ticket', 'proforma'],
+          description: 'Type de document.',
+        },
+        lignes: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 100,
+          description: 'Une ligne par article, sans prix.',
+          items: {
+            type: 'object',
+            properties: {
+              article_id: { type: 'string', description: "Identifiant venu de l'outil catalogue." },
+              quantite: { type: 'number', exclusiveMinimum: 0 },
+            },
+            required: ['article_id', 'quantite'],
+            additionalProperties: false,
+          },
+        },
+        client_id: { type: 'string', description: 'Client existant de la boutique (facultatif).' },
+        reference: { type: 'string', description: 'Référence de la commande côté commerçant (facultatif).' },
+        date: { type: 'string', description: 'AAAA-MM-JJ ; vide = aujourd’hui.' },
+        idempotence: {
+          type: 'string',
+          maxLength: 120,
+          description: 'Clé stable pour cette commande. Sans elle, le serveur en dérive une des arguments et de la date.',
+        },
+      },
+      required: ['type', 'lignes'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  },
+  {
+    name: 'mouvement_stock',
+    title: 'Ajuster le stock',
+    description:
+      "Réception, inventaire ou correction de stock. Un delta nul, une prestation, un passage sous zéro ou un article d'une autre boutique sont refusés. Une facture ou un avoir ne passent pas par ici : leur stock suit le document.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        article_id: { type: 'string' },
+        delta: { type: 'number', description: 'Positif pour une entrée, négatif pour une sortie. Jamais zéro.' },
+        motif: { type: 'string', enum: ['purchase', 'stocktake', 'adjustment'] },
+        note: { type: 'string', description: 'Texte libre, par exemple « Livraison fournisseur ».' },
+        cout: { type: 'number', description: 'Coût unitaire HT pour une réception (facultatif).' },
+        idempotence: { type: 'string', maxLength: 120 },
+      },
+      required: ['article_id', 'delta', 'motif'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  },
+  {
+    name: 'lire_document',
+    title: 'Relire un document',
+    description:
+      "En-tête, lignes et paiements d'un document de la boutique du jeton. Lecture seule ; un document d'une autre boutique est refusé.",
+    inputSchema: {
+      type: 'object',
+      properties: { document_id: { type: 'string' } },
+      required: ['document_id'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, idempotentHint: true },
+  },
+]
+
+const CORS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'POST, GET, OPTIONS',
+  'access-control-allow-headers': 'authorization, content-type, mcp-protocol-version, mcp-session-id',
+  'access-control-max-age': '86400',
+}
+
+const enTete = {
+  'content-type': 'application/json; charset=utf-8',
+  'cache-control': 'no-store',
+  'x-content-type-options': 'nosniff',
+  ...CORS,
+}
+
+const reponse = (corps, statut = 200) => new Response(JSON.stringify(corps), { status: statut, headers: enTete })
+
+const protocole = (demande) =>
+  PROTOCOLES.includes(demande) ? demande : DEFAUT
+
+function resultat(id, result) {
+  return { jsonrpc: '2.0', id, result }
+}
+
+function faute(id, code, message) {
+  return { jsonrpc: '2.0', id, error: { code, message } }
+}
+
+async function empreinte(texte) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texte))
+  return [...new Uint8Array(digest)].map((o) => o.toString(16).padStart(2, '0')).join('')
+}
+
+async function cle(args) {
+  if (args.idempotence) return String(args.idempotence).slice(0, 120)
+  const jour = new Date().toISOString().slice(0, 10)
+  return 'mcp-' + (await empreinte(JSON.stringify(args) + jour)).slice(0, 40)
+}
+
+async function appelerApi(chemin, options) {
+  const entetes = { authorization: `Bearer ${options.jeton}` }
+  if (options.corps !== undefined) entetes['content-type'] = 'application/json'
+  if (options.idempotence) entetes['idempotency-key'] = options.idempotence
+  const r = await fetch(API + chemin, {
+    method: options.methode ?? 'GET',
+    headers: entetes,
+    body: options.corps === undefined ? undefined : JSON.stringify(options.corps),
+  })
+  const brut = await r.text()
+  let donnees
+  try {
+    donnees = JSON.parse(brut)
+  } catch {
+    donnees = brut
+  }
+  return { statut: r.status, donnees, entetes: r.headers }
+}
+
+const texte = (valeur) => ({ type: 'text', text: typeof valeur === 'string' ? valeur : JSON.stringify(valeur, null, 2) })
+const echec = (valeur) => ({ content: [texte(valeur)], isError: true })
+
+/** Le refus d'un jeton absent est un résultat d'outil : le client MCP le montre
+ *  au modèle, qui peut demander le jeton au lieu d'échouer en protocole. */
+const SANS_JETON =
+  "Jeton de boutique absent. Dans FactureApp : Paramètres → Accès API → Créer un jeton (portée lecture ou écriture), puis ajoutez « Authorization: Bearer fb_… » à la configuration de ce serveur MCP. Un jeton ne voit qu'une boutique."
+
+async function executer(nom, args, jeton) {
+  if (!jeton || !/^fb_/.test(jeton)) return echec(SANS_JETON)
+
+  if (nom === 'catalogue') {
+    const r = await appelerApi('/v1/catalogue', { jeton })
+    return r.statut === 200 ? { content: [texte(r.donnees)] } : echec(r.donnees)
+  }
+
+  if (nom === 'rechercher_article') {
+    if (typeof args.texte !== 'string' || !args.texte.trim()) {
+      return echec({ erreur: 'Le champ « texte » est obligatoire.' })
+    }
+    const r = await appelerApi('/v1/recherche', {
+      methode: 'POST',
+      jeton,
+      corps: { texte: args.texte.trim() },
+    })
+    return r.statut === 200 ? { content: [texte(r.donnees)] } : echec(r.donnees)
+  }
+
+  if (nom === 'creer_brouillon') {
+    const types = ['facture', 'devis', 'bon_commande', 'ticket', 'proforma']
+    if (!types.includes(args.type)) return echec({ erreur: `Type invalide : ${args.type}.` })
+    if (!Array.isArray(args.lignes) || args.lignes.length < 1 || args.lignes.length > 100) {
+      return echec({ erreur: '« lignes » doit contenir 1 à 100 articles.' })
+    }
+    for (const ligne of args.lignes) {
+      if (!ligne || typeof ligne.article_id !== 'string' || !(ligne.quantite > 0)) {
+        return echec({ erreur: 'Chaque ligne demande article_id et quantite > 0, sans prix.' })
+      }
+    }
+    const entete = { type: args.type }
+    if (args.client_id) entete.client_id = args.client_id
+    if (args.reference) entete.reference = args.reference
+    if (args.date) entete.date = args.date
+    const r = await appelerApi('/v1/brouillons', {
+      methode: 'POST',
+      jeton,
+      idempotence: await cle(args),
+      corps: { entete, lignes: args.lignes.map(({ article_id, quantite }) => ({ article_id, quantite })) },
+    })
+    if (r.statut !== 201 && r.statut !== 200) return echec(r.donnees)
+    const total = r.donnees?.total_ttc
+    const resume =
+      `Brouillon ${r.donnees?.statut ?? 'créé'} — ${r.donnees?.lignes ?? args.lignes.length} ligne(s), ` +
+      `total TTC ${total ?? '?'} DH. Il n'est pas émis : le commerçant le confirme dans l'application, ` +
+      "c'est là que le numéro et le PDF sont attribués."
+    return { content: [texte(`${resume}\n\n${JSON.stringify(r.donnees, null, 2)}`)] }
+  }
+
+  if (nom === 'mouvement_stock') {
+    const motifs = ['purchase', 'stocktake', 'adjustment']
+    if (!args.article_id) return echec({ erreur: '« article_id » est obligatoire.' })
+    if (!motifs.includes(args.motif)) return echec({ erreur: `Motif invalide : ${args.motif}.` })
+    if (!Number.isFinite(args.delta) || args.delta === 0) {
+      return echec({ erreur: '« delta » doit être un nombre non nul.' })
+    }
+    const corps = { article_id: args.article_id, delta: args.delta, motif: args.motif }
+    if (args.note) corps.note = args.note
+    if (args.cout !== undefined) corps.cout = args.cout
+    const r = await appelerApi('/v1/stock/mouvements', {
+      methode: 'POST',
+      jeton,
+      idempotence: await cle(args),
+      corps,
+    })
+    return r.statut === 200 ? { content: [texte(r.donnees)] } : echec(r.donnees)
+  }
+
+  if (nom === 'lire_document') {
+    if (!args.document_id) return echec({ erreur: '« document_id » est obligatoire.' })
+    const r = await appelerApi(`/v1/documents/${encodeURIComponent(args.document_id)}`, { jeton })
+    return r.statut === 200 ? { content: [texte(r.donnees)] } : echec(r.donnees)
+  }
+
+  return echec({ erreur: `Outil inconnu : ${nom}.` })
+}
+
+async function traiter(message, jeton) {
+  const { id = null, method, params } = message ?? {}
+  if (method === undefined) return faute(id, -32600, 'Requête JSON-RPC invalide.')
+
+  // Une notification n'a pas d'id et ne reçoit pas de réponse.
+  const notification = id === null || id === undefined
+  if (method.startsWith('notifications/')) return null
+
+  if (method === 'initialize') {
+    return resultat(id, {
+      protocolVersion: protocole(params?.protocolVersion),
+      capabilities: { tools: { listChanged: false } },
+      serverInfo: { name: 'factureapp', title: 'FactureApp', version: VERSION },
+      instructions: INSTRUCTIONS,
+    })
+  }
+
+  if (method === 'ping') return notification ? null : resultat(id, {})
+
+  if (method === 'tools/list') return resultat(id, { tools: OUTILS })
+
+  if (method === 'tools/call') {
+    if (notification) return null
+    const nom = params?.name
+    const args = params?.arguments ?? {}
+    const outil = OUTILS.find((o) => o.name === nom)
+    if (!outil) return faute(id, -32602, `Outil inconnu : ${nom}.`)
+    return resultat(id, await executer(nom, args, jeton))
+  }
+
+  if (method === 'resources/list') return resultat(id, { resources: [] })
+  if (method === 'prompts/list') return resultat(id, { prompts: [] })
+
+  return notification ? null : faute(id, -32601, `Méthode inconnue : ${method}.`)
+}
+
+function jetonDe(request) {
+  const brut = request.headers.get('authorization') ?? ''
+  const trouve = /^Bearer\s+(.+)$/i.exec(brut.trim())
+  return trouve ? trouve[1].trim() : null
+}
+
+export default {
+  async fetch(request) {
+    const url = new URL(request.url)
+
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: CORS })
+    }
+
+    if (url.pathname === '/' || url.pathname === '/health') {
+      return reponse({
+        nom: 'FactureApp — serveur MCP',
+        version: VERSION,
+        transport: 'Streamable HTTP (JSON-RPC 2.0), sans session',
+        adresse: 'https://mcp.factureapp.ma/mcp',
+        authentification: 'Authorization: Bearer fb_… (Paramètres → Accès API)',
+        outils: OUTILS.map(({ name, title }) => ({ name, title })),
+        documentation: 'https://factureapp.ma/api',
+        openapi: 'https://api.factureapp.ma/v1/openapi.json',
+        regles: 'Les prix viennent du catalogue. L’API n’émet jamais : un brouillon est confirmé dans l’application.',
+      })
+    }
+
+    if (url.pathname !== '/mcp') {
+      return reponse({ erreur: { code: 'INTROUVABLE', message: 'Le serveur MCP répond sur /mcp.' } }, 404)
+    }
+
+    if (request.method === 'GET') {
+      // Pas de flux SSE serveur → client : le protocole demande alors un 405.
+      return new Response(null, { status: 405, headers: { allow: 'POST', ...CORS } })
+    }
+    if (request.method !== 'POST') {
+      return new Response(null, { status: 405, headers: { allow: 'POST', ...CORS } })
+    }
+
+    let corps
+    try {
+      corps = await request.json()
+    } catch {
+      return reponse(faute(null, -32700, 'Corps JSON invalide.'), 400)
+    }
+
+    const jeton = jetonDe(request)
+
+    if (Array.isArray(corps)) {
+      const reponses = []
+      for (const message of corps) {
+        const r = await traiter(message, jeton)
+        if (r) reponses.push(r)
+      }
+      return reponses.length ? reponse(reponses) : new Response(null, { status: 202, headers: CORS })
+    }
+
+    const r = await traiter(corps, jeton)
+    if (!r) return new Response(null, { status: 202, headers: CORS })
+    return reponse(r)
+  },
+}

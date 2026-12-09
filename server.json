@@ -1,0 +1,26 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "ma.factureapp/facturation",
+  "title": "FactureApp",
+  "description": "Facturation et stock marocains : catalogue, brouillons et stock, sans émission.",
+  "version": "1.0.1",
+  "websiteUrl": "https://factureapp.ma/mcp",
+  "repository": {
+    "url": "https://github.com/beav0team/factureapp-mcp",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.factureapp.ma/mcp",
+      "headers": [
+        {
+          "name": "Authorization",
+          "description": "Jeton de boutique fb_… créé dans Paramètres → Accès API.",
+          "isRequired": true,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}
