@@ -16,7 +16,7 @@
 // jamais de prix inventé, une clé d'idempotence par commande).
 
 const API = 'https://api.factureapp.ma'
-const VERSION = '1.0.4'
+const VERSION = '1.0.5'
 const PROTOCOLES = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 const DEFAUT = '2025-06-18'
 
@@ -334,7 +334,7 @@ const OUTILS = [
     name: 'solde_client',
     title: 'Solde d’un client',
     description:
-      "Encours d'un client : total facturé, total payé, reste à payer, documents ouverts, retards et plus ancienne échéance. Répond à « combien me doit-il ? ».",
+      "Encours d'un client : total facturé, total payé, total annulé par des avoirs, reste à payer, documents ouverts, retards et plus ancienne échéance. Répond à « combien me doit-il ? ».",
     inputSchema: {
       type: 'object',
       properties: {
