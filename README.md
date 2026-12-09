@@ -9,6 +9,8 @@
 > in the app. Published in the official MCP Registry as
 > `ma.factureapp/facturation`. MIT.
 
+[![FactureApp MCP connector](https://glama.ai/mcp/connectors/ma.factureapp.mcp/facture-app/badges/score.svg)](https://glama.ai/mcp/connectors/ma.factureapp.mcp/facture-app)
+
 Serveur MCP distant pour **FactureApp**, le logiciel de facturation et de
 gestion de stock marocain. Il permet à un assistant — Claude, ChatGPT, n8n — de
 lire le catalogue d'une boutique, retrouver un article, préparer un brouillon de
@@ -17,6 +19,7 @@ facture ou de devis, ajuster le stock et relire un document.
 - Adresse : `https://mcp.factureapp.ma/mcp` (transport Streamable HTTP)
 - Registre officiel : `ma.factureapp/facturation`
 - Documentation : <https://factureapp.ma/mcp> · API : <https://factureapp.ma/api>
+- Fiche et note de qualité : <https://glama.ai/mcp/connectors/ma.factureapp.mcp/facture-app>
 
 ## Ce qu'il fait, ce qu'il refuse
 
