@@ -46,12 +46,12 @@ const poster = (corps, entetes = {}) =>
 
 const AUTH = { authorization: 'Bearer fb_test' }
 
-test('la racine décrit le serveur et ses cinq outils', async () => {
+test('la racine décrit le serveur et ses treize outils', async () => {
   const r = await worker.fetch(new Request(`${BASE}/`))
   const fiche = await r.json()
   assert.equal(r.status, 200)
   assert.equal(fiche.adresse, 'https://mcp.factureapp.ma/mcp')
-  assert.equal(fiche.outils.length, 5)
+  assert.equal(fiche.outils.length, 13)
 })
 
 test('initialize négocie la version et porte les instructions', async () => {
@@ -69,11 +69,25 @@ test('une notification reçoit 202 sans corps', async () => {
   assert.equal(await r.text(), '')
 })
 
-test('tools/list expose cinq outils sans champ prix', async () => {
+test('tools/list expose treize outils sans champ prix', async () => {
   const r = await poster({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
   const { result } = await r.json()
   const noms = result.tools.map((o) => o.name).sort()
-  assert.deepEqual(noms, ['catalogue', 'creer_brouillon', 'lire_document', 'mouvement_stock', 'rechercher_article'])
+  assert.deepEqual(noms, [
+    'catalogue',
+    'creer_avoir',
+    'creer_brouillon',
+    'creer_client',
+    'dupliquer_document',
+    'etat_stock',
+    'lire_document',
+    'lister_clients',
+    'lister_documents',
+    'modifier_brouillon',
+    'mouvement_stock',
+    'rechercher_article',
+    'supprimer_brouillon',
+  ])
   assert.ok(!JSON.stringify(result.tools).includes('"prix"'))
 })
 
