@@ -197,3 +197,27 @@ test('un JSON invalide rend 400 et GET /mcp rend 405', async () => {
   const get = await worker.fetch(new Request(`${BASE}/mcp`))
   assert.equal(get.status, 405)
 })
+
+test('la carte du serveur est publiée aux deux adresses, avec la même version', async () => {
+  const carte = await (await worker.fetch(new Request(`${BASE}/.well-known/mcp/server-card.json`))).json()
+  const copie = await (await worker.fetch(new Request(`${BASE}/.well-known/mcp.json`))).json()
+  assert.deepEqual(carte, copie)
+  assert.match(carte.serverInfo.version, /^\d+\.\d+\.\d+$/)
+  assert.equal(carte.transport.endpoint, `${BASE}/mcp`)
+  assert.equal(carte.capabilities.tools, true)
+})
+
+test('robots.txt autorise tout et déclare les Content Signals', async () => {
+  const r = await worker.fetch(new Request(`${BASE}/robots.txt`))
+  const texte = await r.text()
+  assert.equal(r.headers.get('content-type'), 'text/plain; charset=utf-8')
+  assert.match(texte, /^User-agent: \*$/m)
+  assert.match(texte, /^Content-Signal: .*ai-train=yes/m)
+})
+
+test('une requête Accept: text/markdown reçoit la documentation, pas du JSON', async () => {
+  const r = await worker.fetch(new Request(`${BASE}/`, { headers: { accept: 'text/markdown' } }))
+  assert.match(r.headers.get('content-type'), /^text\/markdown/)
+  assert.match(await r.text(), /^# FactureApp/)
+  assert.equal(appels.length, 0)
+})
