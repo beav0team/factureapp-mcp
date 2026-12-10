@@ -10,6 +10,8 @@
 > allowed to emit and a six-digit code the shop owner reads in the app. Published in the official MCP Registry as
 > `ma.factureapp/facturation`. MIT.
 
+[![tests](https://github.com/beav0team/factureapp-mcp/actions/workflows/tests.yml/badge.svg)](https://github.com/beav0team/factureapp-mcp/actions/workflows/tests.yml)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![FactureApp MCP connector](https://glama.ai/mcp/connectors/ma.factureapp.mcp/facture-app/badges/score.svg)](https://glama.ai/mcp/connectors/ma.factureapp.mcp/facture-app)
 [![mcptry](https://mcptry.com/badge/ma.factureapp/facturation)](https://mcptry.com/servers/ma.factureapp/facturation)
 
