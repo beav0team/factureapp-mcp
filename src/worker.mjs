@@ -27,11 +27,11 @@ Règles que ce serveur ne transmet pas au modèle :
 - Les prix et la TVA viennent du catalogue de la boutique. N'inventez jamais un
   prix et ne l'envoyez jamais : les outils n'acceptent qu'un article et une
   quantité.
-- L'émission est un acte à part. `emettre` ne fonctionne que si le jeton y est
-  autorisé, et seulement sur un brouillon que ce même jeton a préparé. Sans
-  code, l'appel ouvre une demande : le commerçant lit un code à six chiffres
-  dans Paramètres → Accès API et vous le donne ; rappelez avec ce code. Ne
-  demandez jamais un code que le commerçant n'a pas lu lui-même.
+- L'émission est un acte à part. L'outil « emettre » ne fonctionne que si le
+  jeton y est autorisé, et seulement sur un brouillon que ce même jeton a
+  préparé. Sans code, l'appel ouvre une demande : le commerçant lit un code à
+  six chiffres dans Paramètres → Accès API et vous le donne ; rappelez avec ce
+  code. Ne demandez jamais un code que le commerçant n'a pas lu lui-même.
 - Un même appel rejoué doit porter la même clé d'idempotence. Si vous n'en
   fournissez pas, le serveur en dérive une des arguments et de la date du jour.
 - Un document émis ne se réécrit pas : il se corrige par un avoir, qui n'est pas
