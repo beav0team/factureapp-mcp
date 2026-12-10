@@ -16,7 +16,7 @@
 // jamais de prix inventé, une clé d'idempotence par commande).
 
 const API = 'https://api.factureapp.ma'
-const VERSION = '1.0.5'
+const VERSION = '1.1.0'
 const PROTOCOLES = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 const DEFAUT = '2025-06-18'
 
@@ -27,8 +27,11 @@ Règles que ce serveur ne transmet pas au modèle :
 - Les prix et la TVA viennent du catalogue de la boutique. N'inventez jamais un
   prix et ne l'envoyez jamais : les outils n'acceptent qu'un article et une
   quantité.
-- Aucun outil n'émet de document. Un brouillon doit être relu et confirmé par le
-  commerçant dans l'application ; c'est là qu'il reçoit son numéro et son PDF.
+- L'émission est un acte à part. `emettre` ne fonctionne que si le jeton y est
+  autorisé, et seulement sur un brouillon que ce même jeton a préparé. Sans
+  code, l'appel ouvre une demande : le commerçant lit un code à six chiffres
+  dans Paramètres → Accès API et vous le donne ; rappelez avec ce code. Ne
+  demandez jamais un code que le commerçant n'a pas lu lui-même.
 - Un même appel rejoué doit porter la même clé d'idempotence. Si vous n'en
   fournissez pas, le serveur en dérive une des arguments et de la date du jour.
 - Un document émis ne se réécrit pas : il se corrige par un avoir, qui n'est pas
@@ -358,6 +361,26 @@ const OUTILS = [
     },
     annotations: { readOnlyHint: true, idempotentHint: true },
   },
+  {
+    name: 'emettre',
+    title: 'Émettre un brouillon',
+    description:
+      "Émet un brouillon que ce jeton a préparé : numéro attribué, PDF archivé, stock sorti. Sans code, l'appel ouvre une demande d'approbation et le commerçant lit un code à six chiffres dans Paramètres → Accès API ; rappelez avec ce code. Irréversible : un document émis ne se supprime pas, il se corrige par un avoir.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        document_id: { type: 'string', description: 'Identifiant du brouillon, venu de creer_brouillon.' },
+        code: {
+          type: 'string',
+          pattern: '^[0-9]{6}$',
+          description: "Six chiffres lus par le commerçant. À omettre lors de la première demande.",
+        },
+      },
+      required: ['document_id'],
+      additionalProperties: false,
+    },
+    annotations: { destructiveHint: true, idempotentHint: true },
+  },
 ]
 
 const CORS = {
@@ -394,7 +417,7 @@ function carte() {
       version: VERSION,
     },
     description:
-      "Serveur MCP de FactureApp, logiciel de facturation et de gestion de stock pour le Maroc. Quinze outils : lire le catalogue, retrouver un article, préparer un brouillon, enregistrer un encaissement, régler la date d'échéance, ajuster le stock, relire un document et le solde d'un client. L'émission reste humaine — un document n'existe qu'après confirmation dans l'application.",
+      "Serveur MCP de FactureApp, logiciel de facturation et de gestion de stock pour le Maroc. Seize outils : lire le catalogue, retrouver un article, préparer un brouillon, enregistrer un encaissement, ajuster le stock, relire un document, lire le solde d'un client et émettre un brouillon — l'émission exige une autorisation sur le jeton et un code à six chiffres lu par le commerçant dans l'application.",
     url: 'https://mcp.factureapp.ma/mcp',
     transport: { type: 'streamable-http', endpoint: 'https://mcp.factureapp.ma/mcp' },
     capabilities: { tools: true, resources: false, prompts: false },
@@ -686,6 +709,23 @@ async function executer(nom, args, jeton) {
     if (!args.document_id) return echec({ erreur: '« document_id » est obligatoire.' })
     const r = await appelerApi(`/v1/documents/${encodeURIComponent(args.document_id)}`, { jeton })
     return r.statut === 200 ? { content: [texte(r.donnees)] } : echec(r.donnees)
+  }
+
+  if (nom === 'emettre') {
+    if (!args.document_id) return echec({ erreur: '« document_id » est obligatoire.' })
+    const code = typeof args.code === 'string' ? args.code.trim() : ''
+    if (code && !/^[0-9]{6}$/.test(code)) {
+      return echec({ erreur: 'Le code du commerçant est fait de six chiffres.' })
+    }
+    const r = await appelerApi(`/v1/documents/${encodeURIComponent(args.document_id)}/emission`, {
+      methode: 'POST',
+      jeton,
+      corps: code ? { code } : {},
+    })
+    // 202 = demande d'approbation ouverte, le code attend dans l'application.
+    return r.statut === 200 || r.statut === 202
+      ? { content: [texte(r.donnees)] }
+      : echec(r.donnees)
   }
 
   return echec({ erreur: `Outil inconnu : ${nom}.` })
