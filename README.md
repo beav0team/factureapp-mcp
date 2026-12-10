@@ -4,10 +4,10 @@
 > server for FactureApp, a Moroccan invoicing and inventory app. It exposes a
 > shop's catalogue, documents, clients and stock, and the draft lifecycle —
 > create, edit, delete, duplicate, credit — to Claude, ChatGPT or n8n,
-> authenticated with a per-shop `fb_…` token. Fifteen tools.
+> authenticated with a per-shop `fb_…` token. Sixteen tools.
 > It is a thin relay over the public REST API: no business rule lives here, and
-> **it cannot emit an invoice** — a draft is always confirmed by the shop owner
-> in the app. Published in the official MCP Registry as
+> **a draft is never issued on the model's word alone** — emission needs a token
+> allowed to emit and a six-digit code the shop owner reads in the app. Published in the official MCP Registry as
 > `ma.factureapp/facturation`. MIT.
 
 [![FactureApp MCP connector](https://glama.ai/mcp/connectors/ma.factureapp.mcp/facture-app/badges/score.svg)](https://glama.ai/mcp/connectors/ma.factureapp.mcp/facture-app)
@@ -17,7 +17,8 @@ Serveur MCP distant pour **FactureApp**, le logiciel de facturation et de
 gestion de stock marocain. Il permet à un assistant — Claude, ChatGPT, n8n — de
 lire le catalogue, les documents, les clients et le stock d'une boutique, et
 mener le cycle de vie d'un brouillon — créer, corriger, supprimer, dupliquer,
-créditer par un avoir — et suivre l'encours d'un client. Quinze outils.
+créditer par un avoir —, suivre l'encours d'un client, et émettre un brouillon
+avec l'accord du commerçant. Seize outils.
 
 - Adresse : `https://mcp.factureapp.ma/mcp` (transport Streamable HTTP)
 - Registre officiel : `ma.factureapp/facturation`
@@ -43,17 +44,24 @@ créditer par un avoir — et suivre l'encours d'un client. Quinze outils.
 | `encaisser` | Enregistre un règlement total ou partiel sur un document émis |
 | `solde_client` | Encours d'un client : facturé, payé, reste, retards |
 | `lire_document` | En-tête, lignes et paiements d'un document de la boutique |
+| `emettre` | Émet un brouillon avec un code à six chiffres lu par le commerçant ; sans code, ouvre la demande |
 
-Le serveur **n'émet jamais** : un brouillon est relu et confirmé dans
-l'application, où il reçoit son numéro et son PDF. Les prix et la TVA viennent
-du catalogue, jamais du modèle. Un jeton ne voit qu'une boutique.
+Le serveur **n'émet pas de lui-même** : `emettre` ne fonctionne que si le jeton
+y est autorisé, et seulement sur un brouillon préparé par ce même jeton. Sans
+code, l'appel ouvre une demande d'approbation ; le commerçant lit un code à six
+chiffres dans **Paramètres → Accès API** et le transmet. L'émission est
+irréversible : un document émis se corrige par un avoir, jamais par suppression.
+Les prix et la TVA viennent du catalogue, jamais du modèle. Un jeton ne voit
+qu'une boutique.
 
 ## Authentification
 
 Un jeton par boutique, créé dans **Paramètres → Accès API** de l'application :
 
 - portée `lecture` : catalogue, recherche, relecture ;
-- portée `ecriture` : la lecture, plus les brouillons et le stock.
+- portée `ecriture` : la lecture, plus les brouillons et le stock ;
+- droit d'**émettre**, séparé et faux par défaut : seul un jeton qui le porte
+  peut appeler `emettre`, dans la limite quotidienne fixée pour le jeton.
 
 Le jeton voyage en `Authorization: Bearer fb_…`. Il est révocable à tout
 moment ; cinq jetons actifs au plus par boutique. Limites : 60 appels par

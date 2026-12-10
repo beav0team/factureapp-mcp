@@ -24,6 +24,12 @@ beforeEach(() => {
         { status: 201, headers: { 'content-type': 'application/json' } },
       )
     }
+    if (String(url).endsWith('/emission')) {
+      return new Response(
+        JSON.stringify({ statut: 'approbation_requise', approbation_id: 'ap1' }),
+        { status: 202, headers: { 'content-type': 'application/json' } },
+      )
+    }
     if (String(url).endsWith('/v1/stock/mouvements')) {
       return new Response(JSON.stringify({ delta: 12, quantite: 24 }), { status: 200 })
     }
@@ -46,12 +52,12 @@ const poster = (corps, entetes = {}) =>
 
 const AUTH = { authorization: 'Bearer fb_test' }
 
-test('la racine décrit le serveur et ses quinze outils', async () => {
+test('la racine décrit le serveur et ses seize outils', async () => {
   const r = await worker.fetch(new Request(`${BASE}/`))
   const fiche = await r.json()
   assert.equal(r.status, 200)
   assert.equal(fiche.adresse, 'https://mcp.factureapp.ma/mcp')
-  assert.equal(fiche.outils.length, 15)
+  assert.equal(fiche.outils.length, 16)
 })
 
 test('initialize négocie la version et porte les instructions', async () => {
@@ -60,7 +66,8 @@ test('initialize négocie la version et porte les instructions', async () => {
   assert.equal(r.status, 200)
   assert.equal(corps.result.protocolVersion, '2025-06-18')
   assert.equal(corps.result.serverInfo.name, 'factureapp')
-  assert.match(corps.result.instructions, /n’émet|n'émet/)
+  assert.match(corps.result.instructions, /« emettre »/)
+  assert.match(corps.result.instructions, /six chiffres/)
 })
 
 test('une notification reçoit 202 sans corps', async () => {
@@ -69,7 +76,7 @@ test('une notification reçoit 202 sans corps', async () => {
   assert.equal(await r.text(), '')
 })
 
-test('tools/list expose quinze outils sans champ prix', async () => {
+test('tools/list expose seize outils sans champ prix', async () => {
   const r = await poster({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
   const { result } = await r.json()
   const noms = result.tools.map((o) => o.name).sort()
@@ -79,6 +86,7 @@ test('tools/list expose quinze outils sans champ prix', async () => {
     'creer_brouillon',
     'creer_client',
     'dupliquer_document',
+    'emettre',
     'encaisser',
     'etat_stock',
     'lire_document',
@@ -161,6 +169,25 @@ test('la clé fournie par l’appelant est respectée', async () => {
     AUTH,
   )
   assert.equal(appels[0].options.headers['idempotency-key'], 'commande-42')
+})
+
+test('emettre sans code ouvre une demande et relaie le 202', async () => {
+  const r = await poster({ jsonrpc: '2.0', id: 40, method: 'tools/call', params: { name: 'emettre', arguments: { document_id: 'd1' } } }, AUTH)
+  const { result } = await r.json()
+  assert.equal(result.isError, undefined)
+  assert.match(result.content[0].text, /approbation_requise/)
+  assert.equal(appels[0].url, 'https://api.factureapp.ma/v1/documents/d1/emission')
+  assert.deepEqual(JSON.parse(appels[0].options.body), {})
+})
+
+test('emettre relaie le code et refuse un code qui n’a pas six chiffres', async () => {
+  await poster({ jsonrpc: '2.0', id: 41, method: 'tools/call', params: { name: 'emettre', arguments: { document_id: 'd1', code: '123456' } } }, AUTH)
+  assert.deepEqual(JSON.parse(appels[0].options.body), { code: '123456' })
+
+  const r = await poster({ jsonrpc: '2.0', id: 42, method: 'tools/call', params: { name: 'emettre', arguments: { document_id: 'd1', code: '12ab' } } }, AUTH)
+  const { result } = await r.json()
+  assert.equal(result.isError, true)
+  assert.equal(appels.length, 1, 'le code invalide ne doit pas partir à l’API')
 })
 
 test('un brouillon sans ligne est refusé sans appel réseau', async () => {
