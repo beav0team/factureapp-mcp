@@ -28,25 +28,25 @@ avec l'accord du commerçant. Seize outils.
 - Fiche et note de qualité : <https://glama.ai/mcp/connectors/ma.factureapp.mcp/facture-app>
 
 ## Ce qu'il fait, ce qu'il refuse
+| Outil | Ce qu'il fait | Accès |
+|---|---|---|
+| `catalogue` | Boutique, articles, prix, unité, stock, TVA par défaut | lecture |
+| `rechercher_article` | Cinq candidats pour un mot du commerçant (arabe, darija, français) | lecture |
+| `creer_brouillon` | Facture, devis, bon de commande, ticket ou proforma — sans prix | écriture |
+| `mouvement_stock` | Réception, inventaire ou correction | écriture |
+| `lister_documents` | Documents filtrés par type, statut, client, période ou texte | lecture |
+| `lister_clients` | Clients, recherche par nom, ICE ou téléphone | lecture |
+| `creer_client` | Crée un client ; un nom déjà présent rend la fiche existante | écriture |
+| `etat_stock` | Stock, articles sous leur seuil, valeur du stock | lecture |
+| `modifier_brouillon` | Remplace les lignes d'un brouillon | écriture |
+| `supprimer_brouillon` | Supprime un brouillon, jamais un document émis | écriture |
+| `dupliquer_document` | Copie un document en brouillon | écriture |
+| `creer_avoir` | Crée l'avoir d'une facture émise | écriture |
+| `encaisser` | Enregistre un règlement total ou partiel sur un document émis | écriture |
+| `solde_client` | Encours d'un client : facturé, payé, reste, retards | lecture |
+| `lire_document` | En-tête, lignes et paiements d'un document de la boutique | lecture |
+| `emettre` | Émet un brouillon avec un code à six chiffres lu par le commerçant ; sans code, ouvre la demande | confirmation |
 
-| Outil | Ce qu'il fait |
-|---|---|
-| `catalogue` | Boutique, articles, prix, unité, stock, TVA par défaut |
-| `rechercher_article` | Cinq candidats pour un mot du commerçant (arabe, darija, français) |
-| `creer_brouillon` | Facture, devis, bon de commande, ticket ou proforma — sans prix |
-| `mouvement_stock` | Réception, inventaire ou correction |
-| `lister_documents` | Documents filtrés par type, statut, client, période ou texte |
-| `lister_clients` | Clients, recherche par nom, ICE ou téléphone |
-| `creer_client` | Crée un client ; un nom déjà présent rend la fiche existante |
-| `etat_stock` | Stock, articles sous leur seuil, valeur du stock |
-| `modifier_brouillon` | Remplace les lignes d'un brouillon |
-| `supprimer_brouillon` | Supprime un brouillon, jamais un document émis |
-| `dupliquer_document` | Copie un document en brouillon |
-| `creer_avoir` | Crée l'avoir d'une facture émise |
-| `encaisser` | Enregistre un règlement total ou partiel sur un document émis |
-| `solde_client` | Encours d'un client : facturé, payé, reste, retards |
-| `lire_document` | En-tête, lignes et paiements d'un document de la boutique |
-| `emettre` | Émet un brouillon avec un code à six chiffres lu par le commerçant ; sans code, ouvre la demande |
 
 Le serveur **n'émet pas de lui-même** : `emettre` ne fonctionne que si le jeton
 y est autorisé, et seulement sur un brouillon préparé par ce même jeton. Sans
