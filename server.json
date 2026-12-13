@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "ma.factureapp/facturation",
   "title": "FactureApp",
-  "description": "FactureApp : facturation et stock marocains, brouillons et encaissements. Émission avec code.",
-  "version": "1.1.0",
+  "description": "FactureApp : facturation et stock marocains, brouillons et encaissements. Chaque outil annonce sa classe : lecture seule, écriture ou confirmation du commerçant.",
+  "version": "1.2.0",
   "websiteUrl": "https://factureapp.ma/mcp",
   "repository": {
     "url": "https://github.com/beav0team/factureapp-mcp",

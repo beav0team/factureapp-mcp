@@ -16,7 +16,7 @@
 // jamais de prix inventé, une clé d'idempotence par commande).
 
 const API = 'https://api.factureapp.ma'
-const VERSION = '1.1.0'
+const VERSION = '1.2.0'
 const PROTOCOLES = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 const DEFAUT = '2025-06-18'
 
@@ -34,20 +34,46 @@ Règles que ce serveur ne transmet pas au modèle :
   code. Ne demandez jamais un code que le commerçant n'a pas lu lui-même.
 - Un même appel rejoué doit porter la même clé d'idempotence. Si vous n'en
   fournissez pas, le serveur en dérive une des arguments et de la date du jour.
-- Un document émis ne se réécrit pas : il se corrige par un avoir, qui n'est pas
-  exposé ici.
+- Un document émis ne se réécrit pas : il se corrige par un avoir, que
+  « creer_avoir » prépare en brouillon.
 - Un jeton ne voit qu'une boutique. Un article d'une autre boutique est refusé.
 - Vous pouvez lister et chercher documents et clients, corriger ou supprimer un
   brouillon, le dupliquer, et créer l'avoir d'une facture émise. Un brouillon
   supprimé ou dupliqué ne touche jamais un document émis.
+- Chaque outil annonce sa classe : « Lecture seule », « Écriture » ou
+  « Confirmation du commerçant ». Annoncez la classe à l'utilisateur avant
+  d'appeler un outil d'écriture, et ne présentez jamais une émission comme
+  faite tant qu'aucun numéro n'est revenu.
 - En cas de 429, attendez Retry-After (60 s) avant de réessayer.
 
 Le catalogue et les commandes du commerçant sont en français ou en arabe ;
 répondez dans la langue de la conversation.`
 
+// Classe d'accès de chaque outil. Un modèle qui lit `tools/list` ne voit
+// aujourd'hui que des noms et des schémas : « creer_brouillon » et « emettre »
+// se ressemblent. La classe est donc écrite dans la description (visible par
+// tous les clients) et dans `_meta` (lisible par ceux qui la comprennent).
+const ACCES = {
+  lecture: {
+    libelle: 'Lecture seule',
+    detail: 'Ne modifie rien : ni document, ni stock, ni client.',
+  },
+  ecriture: {
+    libelle: 'Écriture',
+    detail:
+      'Crée ou modifie des données réversibles. Ne touche jamais un document émis ; un brouillon se supprime, un document émis se corrige par un avoir.',
+  },
+  confirmation: {
+    libelle: 'Confirmation du commerçant',
+    detail:
+      "N'aboutit qu'avec un code à six chiffres lu par le commerçant dans Paramètres → Accès API. Sans code, l'appel ouvre une demande et rien n'est émis.",
+  },
+}
+
 const OUTILS = [
   {
     name: 'catalogue',
+    acces: 'lecture',
     title: 'Lire le catalogue',
     description:
       "Boutique et articles avec prix, unité, stock et TVA par défaut. À appeler avant toute écriture : les identifiants d'articles et les prix viennent d'ici, jamais du modèle.",
@@ -56,6 +82,7 @@ const OUTILS = [
   },
   {
     name: 'rechercher_article',
+    acces: 'lecture',
     title: 'Retrouver un article',
     description:
       "Cinq candidats au plus pour un mot du commerçant, du meilleur au moins bon, avec un score et l'alias reconnu. Sert quand un article est nommé en darija ou approximativement.",
@@ -71,6 +98,7 @@ const OUTILS = [
   },
   {
     name: 'creer_brouillon',
+    acces: 'ecriture',
     title: 'Préparer un brouillon',
     description:
       "Crée un brouillon de facture, devis, bon de commande, ticket ou proforma. Il n'est pas émis : le commerçant le relit et le confirme dans l'application, où il reçoit son numéro.",
@@ -113,6 +141,7 @@ const OUTILS = [
   },
   {
     name: 'mouvement_stock',
+    acces: 'ecriture',
     title: 'Ajuster le stock',
     description:
       "Réception, inventaire ou correction de stock. Un delta nul, une prestation, un passage sous zéro ou un article d'une autre boutique sont refusés. Une facture ou un avoir ne passent pas par ici : leur stock suit le document.",
@@ -137,6 +166,7 @@ const OUTILS = [
   },
   {
     name: 'lister_documents',
+    acces: 'lecture',
     title: 'Lister les documents',
     description:
       "Documents de la boutique, du plus récent au plus ancien : type, statut, client, période, recherche par numéro ou nom. Paginé (50 par défaut, 200 au maximum). À appeler avant « relire » quand l'identifiant n'est pas connu.",
@@ -166,6 +196,7 @@ const OUTILS = [
   },
   {
     name: 'lister_clients',
+    acces: 'lecture',
     title: 'Lister les clients',
     description:
       "Clients de la boutique, avec ICE, IF, téléphone et régime de TVA. Recherche par nom, ICE ou téléphone. Sert à retrouver l'identifiant avant un brouillon.",
@@ -183,6 +214,7 @@ const OUTILS = [
   },
   {
     name: 'creer_client',
+    acces: 'ecriture',
     title: 'Créer un client',
     description:
       "Crée un client dans la boutique. Un nom déjà présent rend la fiche existante avec existant = true : réessayer ne crée pas de doublon.",
@@ -207,6 +239,7 @@ const OUTILS = [
   },
   {
     name: 'etat_stock',
+    acces: 'lecture',
     title: 'État du stock',
     description:
       "Stock par article, articles sous leur seuil de réapprovisionnement, et valeur du stock. Répond à « qu'est-ce qui manque ? » sans sortir le catalogue entier.",
@@ -221,6 +254,7 @@ const OUTILS = [
   },
   {
     name: 'modifier_brouillon',
+    acces: 'ecriture',
     title: 'Modifier un brouillon',
     description:
       "Remplace les lignes et l'en-tête d'un brouillon avec le même calcul que la création. Refusé dès que le document est émis : un document émis se corrige par un avoir.",
@@ -265,6 +299,7 @@ const OUTILS = [
   },
   {
     name: 'supprimer_brouillon',
+    acces: 'ecriture',
     title: 'Supprimer un brouillon',
     description:
       "Supprime un brouillon, jamais un document émis. Un second appel rend supprime = false sans erreur.",
@@ -278,6 +313,7 @@ const OUTILS = [
   },
   {
     name: 'dupliquer_document',
+    acces: 'ecriture',
     title: 'Dupliquer un document',
     description:
       "Crée un brouillon identique à un document existant — pratique pour refaire la même facture à un autre client. La copie est toujours un brouillon.",
@@ -294,6 +330,7 @@ const OUTILS = [
   },
   {
     name: 'creer_avoir',
+    acces: 'ecriture',
     title: 'Créer un avoir',
     description:
       "Crée le brouillon d'avoir d'une facture, d'un ticket, d'une simplifiée ou d'un export émis. La référence au numéro d'origine est posée automatiquement. L'avoir reste un brouillon à confirmer.",
@@ -311,6 +348,7 @@ const OUTILS = [
   },
   {
     name: 'encaisser',
+    acces: 'ecriture',
     title: 'Encaisser un règlement',
     description:
       "Enregistre un paiement, total ou partiel, sur une facture, un ticket, un simplifié ou un export émis. Refusé sur un brouillon, sur un devis et au-delà du reste dû. N'émet jamais de document et ne touche à aucun compte bancaire.",
@@ -335,6 +373,7 @@ const OUTILS = [
   },
   {
     name: 'solde_client',
+    acces: 'lecture',
     title: 'Solde d’un client',
     description:
       "Encours d'un client : total facturé, total payé, total annulé par des avoirs, reste à payer, documents ouverts, retards et plus ancienne échéance. Répond à « combien me doit-il ? ».",
@@ -350,6 +389,7 @@ const OUTILS = [
   },
   {
     name: 'lire_document',
+    acces: 'lecture',
     title: 'Relire un document',
     description:
       "En-tête, lignes et paiements d'un document de la boutique du jeton. Lecture seule ; un document d'une autre boutique est refusé.",
@@ -363,6 +403,7 @@ const OUTILS = [
   },
   {
     name: 'emettre',
+    acces: 'confirmation',
     title: 'Émettre un brouillon',
     description:
       "Émet un brouillon que ce jeton a préparé : numéro attribué, PDF archivé, stock sorti. Sans code, l'appel ouvre une demande d'approbation et le commerçant lit un code à six chiffres dans Paramètres → Accès API ; rappelez avec ce code. Irréversible : un document émis ne se supprime pas, il se corrige par un avoir.",
@@ -382,6 +423,19 @@ const OUTILS = [
     annotations: { destructiveHint: true, idempotentHint: true },
   },
 ]
+
+/** Les outils tels qu'un client les reçoit. La classe d'accès est écrite en
+ *  tête de description — un client MCP n'affiche que le titre et le texte — et
+ *  répétée dans `_meta`, avec sa portée en clair. */
+function surface() {
+  return OUTILS.map(({ acces, ...outil }) => ({
+    ...outil,
+    description: `${ACCES[acces].libelle} — ${outil.description}`,
+    _meta: {
+      'factureapp/acces': { classe: acces, libelle: ACCES[acces].libelle, detail: ACCES[acces].detail },
+    },
+  }))
+}
 
 const CORS = {
   'access-control-allow-origin': '*',
@@ -453,7 +507,9 @@ Allow: /
 // `Accept: text/markdown`. Construite depuis OUTILS : pas de liste à tenir à
 // jour à la main quand un outil s'ajoute.
 function markdown() {
-  const outils = OUTILS.map(({ name, title }) => `- \`${name}\` — ${title}`).join('\n')
+  const outils = OUTILS.map(
+    ({ name, title, acces }) => `- \`${name}\` — ${title} _(${ACCES[acces].libelle})_`,
+  ).join('\n')
   return `# FactureApp — serveur MCP
 
 > Serveur MCP (Model Context Protocol) du logiciel de facturation et de gestion
@@ -471,11 +527,20 @@ function markdown() {
 
 ## Ce que le serveur refuse
 
-- Aucun outil n'émet de document : un brouillon est relu et confirmé par le
-  commerçant dans l'application, qui lui donne son numéro et son PDF.
+- **Émettre sans le commerçant** : \`emettre\` exige un jeton autorisé à le faire
+  (faux par défaut) et un code à six chiffres lu dans l'application. Sans code,
+  l'appel ouvre une demande et rien n'est émis.
 - Les prix viennent du catalogue ; un article et une quantité suffisent.
 - Un jeton ne voit qu'une boutique.
 - Un document émis se corrige par un avoir, jamais par une réécriture.
+
+## Classes d’accès
+
+- **Lecture seule** — ne modifie rien.
+- **Écriture** — crée ou modifie des données réversibles ; jamais un document
+  émis.
+- **Confirmation du commerçant** — n'aboutit qu'avec un code à six chiffres lu
+  par le commerçant dans Paramètres → Accès API.
 
 ## Outils (${OUTILS.length})
 
@@ -750,7 +815,7 @@ async function traiter(message, jeton) {
 
   if (method === 'ping') return notification ? null : resultat(id, {})
 
-  if (method === 'tools/list') return resultat(id, { tools: OUTILS })
+  if (method === 'tools/list') return resultat(id, { tools: surface() })
 
   if (method === 'tools/call') {
     if (notification) return null
@@ -829,10 +894,12 @@ export default {
         transport: 'Streamable HTTP (JSON-RPC 2.0), sans session',
         adresse: 'https://mcp.factureapp.ma/mcp',
         authentification: 'Authorization: Bearer fb_… (Paramètres → Accès API)',
-        outils: OUTILS.map(({ name, title }) => ({ name, title })),
+        outils: OUTILS.map(({ name, title, acces }) => ({ name, title, acces })),
+        acces: ACCES,
         documentation: 'https://factureapp.ma/api',
         openapi: 'https://api.factureapp.ma/v1/openapi.json',
-        regles: 'Les prix viennent du catalogue. L’API n’émet jamais : un brouillon est confirmé dans l’application.',
+        regles:
+          'Les prix viennent du catalogue. L’émission exige un jeton autorisé et un code à six chiffres lu par le commerçant dans l’application.',
       })
     }
 
