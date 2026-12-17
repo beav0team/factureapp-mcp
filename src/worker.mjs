@@ -16,7 +16,7 @@
 // jamais de prix inventé, une clé d'idempotence par commande).
 
 const API = 'https://api.factureapp.ma'
-const VERSION = '1.2.0'
+const VERSION = '1.3.0'
 const PROTOCOLES = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 const DEFAUT = '2025-06-18'
 
@@ -37,9 +37,15 @@ Règles que ce serveur ne transmet pas au modèle :
 - Un document émis ne se réécrit pas : il se corrige par un avoir, que
   « creer_avoir » prépare en brouillon.
 - Un jeton ne voit qu'une boutique. Un article d'une autre boutique est refusé.
-- Vous pouvez lister et chercher documents et clients, corriger ou supprimer un
-  brouillon, le dupliquer, et créer l'avoir d'une facture émise. Un brouillon
-  supprimé ou dupliqué ne touche jamais un document émis.
+- Vous pouvez lister et chercher documents et clients, lire ou régler le plafond
+  de crédit d'un client, corriger ou supprimer un brouillon, le dupliquer, et
+  créer l'avoir d'une facture émise. Un brouillon supprimé ou dupliqué ne touche
+  jamais un document émis.
+- Les factures fournisseurs et la TVA déductible demandent le palier Pro pour
+  l'écriture : créer une facture fournisseur calcule TVA (20, 10 ou 0) et TTC
+  côté serveur ; une facture fournisseur s'annule, ne se supprime pas.
+- « resume_tva » rend la TVA collectée, la TVA déductible et le solde d'une
+  période ; la période par défaut est le mois en cours.
 - Chaque outil annonce sa classe : « Lecture seule », « Écriture » ou
   « Confirmation du commerçant ». Annoncez la classe à l'utilisateur avant
   d'appeler un outil d'écriture, et ne présentez jamais une émission comme
@@ -231,6 +237,7 @@ const OUTILS = [
         telephone: { type: 'string', description: 'Téléphone (facultatif).' },
         email: { type: 'string', description: 'Adresse électronique (facultatif).' },
         exonere_tva: { type: 'boolean', description: 'Client exonéré de TVA (facultatif).' },
+        plafond_credit: { type: ['number', 'null'], minimum: 0, maximum: 100000000, description: 'Plafond de crédit en dirhams (facultatif ; null pour aucun plafond).' },
       },
       required: ['nom'],
       additionalProperties: false,
@@ -376,13 +383,126 @@ const OUTILS = [
     acces: 'lecture',
     title: 'Solde d’un client',
     description:
-      "Encours d'un client : total facturé, total payé, total annulé par des avoirs, reste à payer, documents ouverts, retards et plus ancienne échéance. Répond à « combien me doit-il ? ».",
+      "Encours d'un client : total facturé, total payé, total annulé par des avoirs, reste à payer, documents ouverts, retards et plus ancienne échéance, avec son plafond de crédit, le crédit disponible et le dépassement. Répond à « combien me doit-il ? ».",
     inputSchema: {
       type: 'object',
       properties: {
         client_id: { type: 'string', description: "Identifiant du client, venu de lister_clients." },
       },
       required: ['client_id'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, idempotentHint: true },
+  },
+  {
+    name: 'credit_client',
+    acces: 'lecture',
+    title: 'Lire le crédit d’un client',
+    description:
+      "Plafond de crédit d'un client, encours (facturé − payé − avoiré), crédit disponible et dépassement éventuel. Sans plafond, le disponible vaut null et le dépassement 0.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        client_id: { type: 'string', description: "Identifiant du client, venu de lister_clients." },
+      },
+      required: ['client_id'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, idempotentHint: true },
+  },
+  {
+    name: 'definir_credit_client',
+    acces: 'ecriture',
+    title: 'Régler le plafond de crédit',
+    description:
+      "Fixe le plafond de crédit d'un client (0 à 100 000 000 DH) ou l'efface avec null. Un jeton en lecture seule est refusé.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        client_id: { type: 'string', description: "Identifiant du client, venu de lister_clients." },
+        plafond_credit: { type: ['number', 'null'], minimum: 0, maximum: 100000000, description: 'Plafond en dirhams, ou null pour retirer le plafond.' },
+        idempotence: { type: 'string', maxLength: 120, description: 'Clé stable pour cette commande ; sans elle, le serveur en dérive une.' },
+      },
+      required: ['client_id', 'plafond_credit'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  },
+  {
+    name: 'lister_factures_fournisseur',
+    acces: 'lecture',
+    title: 'Lister les factures fournisseurs',
+    description:
+      "Factures fournisseurs de la boutique, de la plus récente à la plus ancienne : fournisseur, numéro, dates, HT, TVA (taux et montant), TTC et annulation. Sert à la TVA déductible.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fournisseur: { type: 'string', description: 'Nom du fournisseur, numéro ou ICE (facultatif).' },
+        du: { type: 'string', description: 'Date de facture minimale, AAAA-MM-JJ (facultatif).' },
+        au: { type: 'string', description: 'Date de facture maximale, AAAA-MM-JJ (facultatif).' },
+        inclure_annulees: { type: 'boolean', description: 'Inclure les factures annulées (faux par défaut).' },
+        limite: { type: 'integer', minimum: 1, maximum: 200, description: 'Factures par page (50 par défaut).' },
+        offset: { type: 'integer', minimum: 0, description: 'Factures à sauter, pour la page suivante.' },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, idempotentHint: true },
+  },
+  {
+    name: 'creer_facture_fournisseur',
+    acces: 'ecriture',
+    title: 'Créer une facture fournisseur',
+    description:
+      "Enregistre une facture fournisseur (palier Pro). La TVA 20, 10 ou 0 % et le TTC sont calculés côté serveur. Un bon de réception n'est pas une facture ; la facture fournisseur alimente la TVA déductible.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fournisseur: { type: 'string', minLength: 1, maxLength: 120, description: 'Nom du fournisseur.' },
+        fournisseur_id: { type: 'string', description: 'Identifiant de la fiche fournisseur (facultatif).' },
+        ice_fournisseur: { type: 'string', description: 'ICE du fournisseur, 15 chiffres (facultatif).' },
+        numero_facture: { type: 'string', minLength: 1, maxLength: 80, description: 'Numéro de la facture fournisseur.' },
+        date_facture: { type: 'string', description: 'AAAA-MM-JJ ; vide = aujourd’hui.' },
+        date_echeance: { type: 'string', description: 'AAAA-MM-JJ (facultatif).' },
+        total_ht: { type: 'number', minimum: 0, maximum: 10000000, description: 'Total hors taxes en dirhams.' },
+        tva_taux: { type: 'number', enum: [0, 10, 20], description: 'Taux de TVA (20 par défaut).' },
+        achat_id: { type: 'string', description: 'Bon de réception lié (facultatif).' },
+        note: { type: 'string', description: 'Note libre (facultatif).' },
+        idempotence: { type: 'string', maxLength: 120, description: 'Clé stable pour cette commande ; sans elle, le serveur en dérive une.' },
+      },
+      required: ['fournisseur', 'numero_facture', 'total_ht'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  },
+  {
+    name: 'annuler_facture_fournisseur',
+    acces: 'ecriture',
+    title: 'Annuler une facture fournisseur',
+    description:
+      "Annule une facture fournisseur sans l'effacer : elle sort de la TVA déductible et reste dans l'historique avec sa date d'annulation.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        facture_id: { type: 'string', description: "Identifiant de la facture fournisseur, venu de lister_factures_fournisseur ou creer_facture_fournisseur." },
+        idempotence: { type: 'string', maxLength: 120, description: 'Clé stable pour cette commande ; sans elle, le serveur en dérive une.' },
+      },
+      required: ['facture_id'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  },
+  {
+    name: 'resume_tva',
+    acces: 'lecture',
+    title: 'Résumé TVA d’une période',
+    description:
+      "TVA collectée sur les documents émis (avoirs en négatif), TVA déductible des factures fournisseurs non annulées, solde, TVA à payer ou crédit de TVA. Par défaut le mois en cours.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        du: { type: 'string', description: 'Début de période AAAA-MM-JJ (facultatif).' },
+        au: { type: 'string', description: 'Fin de période AAAA-MM-JJ (facultatif).' },
+      },
       additionalProperties: false,
     },
     annotations: { readOnlyHint: true, idempotentHint: true },
@@ -471,7 +591,7 @@ function carte() {
       version: VERSION,
     },
     description:
-      "Serveur MCP de FactureApp, logiciel de facturation et de gestion de stock pour le Maroc. Seize outils : lire le catalogue, retrouver un article, préparer un brouillon, enregistrer un encaissement, ajuster le stock, relire un document, lire le solde d'un client et émettre un brouillon — l'émission exige une autorisation sur le jeton et un code à six chiffres lu par le commerçant dans l'application.",
+      "Serveur MCP de FactureApp, logiciel de facturation et de gestion de stock pour le Maroc. Vingt-deux outils : catalogue, brouillons, stock, clients, crédit client, documents, factures fournisseurs, TVA, encaissements et émission — l'émission exige une autorisation sur le jeton et un code à six chiffres lu par le commerçant dans l'application.",
     url: 'https://mcp.factureapp.ma/mcp',
     transport: { type: 'streamable-http', endpoint: 'https://mcp.factureapp.ma/mcp' },
     capabilities: { tools: true, resources: false, prompts: false },
@@ -696,6 +816,85 @@ async function executer(nom, args, jeton) {
 
   if (nom === 'etat_stock') {
     const r = await appelerApi(`/v1/stock${args.alerte ? '?alerte=true' : ''}`, { jeton })
+    return r.statut === 200 ? { content: [texte(r.donnees)] } : echec(r.donnees)
+  }
+
+  if (nom === 'credit_client') {
+    if (!args.client_id) return echec({ erreur: '« client_id » est obligatoire.' })
+    const r = await appelerApi(`/v1/clients/${encodeURIComponent(args.client_id)}/credit`, { jeton })
+    return r.statut === 200 ? { content: [texte(r.donnees)] } : echec(r.donnees)
+  }
+
+  if (nom === 'definir_credit_client') {
+    if (!args.client_id) return echec({ erreur: '« client_id » est obligatoire.' })
+    if (!Object.hasOwn(args, 'plafond_credit')) {
+      return echec({ erreur: '« plafond_credit » est obligatoire (nombre ou null).' })
+    }
+    const plafond = args.plafond_credit
+    if (plafond !== null && (typeof plafond !== 'number' || !Number.isFinite(plafond))) {
+      return echec({ erreur: '« plafond_credit » doit être un nombre ou null.' })
+    }
+    const r = await appelerApi(`/v1/clients/${encodeURIComponent(args.client_id)}/credit`, {
+      methode: 'POST',
+      jeton,
+      idempotence: await cle(args),
+      corps: { plafond_credit: plafond },
+    })
+    return r.statut === 200 ? { content: [texte(r.donnees)] } : echec(r.donnees)
+  }
+
+  if (nom === 'lister_factures_fournisseur') {
+    const q = new URLSearchParams()
+    for (const k of ['fournisseur', 'du', 'au']) {
+      if (args[k] !== undefined && args[k] !== '') q.set(k, String(args[k]))
+    }
+    if (args.inclure_annulees) q.set('inclure_annulees', 'true')
+    if (args.limite) q.set('limite', String(args.limite))
+    if (args.offset) q.set('offset', String(args.offset))
+    const r = await appelerApi(`/v1/factures-fournisseurs${q.size ? `?${q}` : ''}`, { jeton })
+    return r.statut === 200 ? { content: [texte(r.donnees)] } : echec(r.donnees)
+  }
+
+  if (nom === 'creer_facture_fournisseur') {
+    if (typeof args.fournisseur !== 'string' || !args.fournisseur.trim()) {
+      return echec({ erreur: '« fournisseur » est obligatoire.' })
+    }
+    if (typeof args.numero_facture !== 'string' || !args.numero_facture.trim()) {
+      return echec({ erreur: '« numero_facture » est obligatoire.' })
+    }
+    if (typeof args.total_ht !== 'number' || !Number.isFinite(args.total_ht) || args.total_ht < 0) {
+      return echec({ erreur: '« total_ht » doit être un nombre positif ou nul.' })
+    }
+    const corps = {}
+    for (const k of ['fournisseur', 'fournisseur_id', 'ice_fournisseur', 'numero_facture', 'date_facture', 'date_echeance', 'total_ht', 'tva_taux', 'achat_id', 'note']) {
+      if (args[k] !== undefined && args[k] !== '') corps[k] = args[k]
+    }
+    const r = await appelerApi('/v1/factures-fournisseurs', {
+      methode: 'POST',
+      jeton,
+      idempotence: await cle(args),
+      corps,
+    })
+    return r.statut === 200 || r.statut === 201 ? { content: [texte(r.donnees)] } : echec(r.donnees)
+  }
+
+  if (nom === 'annuler_facture_fournisseur') {
+    if (!args.facture_id) return echec({ erreur: '« facture_id » est obligatoire.' })
+    const r = await appelerApi(`/v1/factures-fournisseurs/${encodeURIComponent(args.facture_id)}/annuler`, {
+      methode: 'POST',
+      jeton,
+      idempotence: await cle(args),
+      corps: {},
+    })
+    return r.statut === 200 ? { content: [texte(r.donnees)] } : echec(r.donnees)
+  }
+
+  if (nom === 'resume_tva') {
+    const q = new URLSearchParams()
+    for (const k of ['du', 'au']) {
+      if (args[k] !== undefined && args[k] !== '') q.set(k, String(args[k]))
+    }
+    const r = await appelerApi(`/v1/tva${q.size ? `?${q}` : ''}`, { jeton })
     return r.statut === 200 ? { content: [texte(r.donnees)] } : echec(r.donnees)
   }
 
