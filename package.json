@@ -1,7 +1,7 @@
 {
   "name": "factureapp-mcp",
-  "version": "1.2.0",
-  "description": "Serveur MCP de FactureApp : catalogue, brouillons, stock et documents pour un assistant.",
+  "version": "1.3.0",
+  "description": "Serveur MCP de FactureApp : catalogue, brouillons, stock, crédit client, factures fournisseurs et TVA pour un assistant.",
   "type": "module",
   "license": "MIT",
   "main": "src/worker.mjs",

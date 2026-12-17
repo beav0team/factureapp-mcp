@@ -2,9 +2,10 @@
 
 > **English summary** — A remote [Model Context Protocol](https://modelcontextprotocol.io)
 > server for FactureApp, a Moroccan invoicing and inventory app. It exposes a
-> shop's catalogue, documents, clients and stock, and the draft lifecycle —
-> create, edit, delete, duplicate, credit — to Claude, ChatGPT or n8n,
-> authenticated with a per-shop `fb_…` token. Sixteen tools.
+> shop's catalogue, documents, clients, stock, credit limits, supplier invoices
+> and VAT summary, and the draft lifecycle — create, edit, delete, duplicate,
+> credit — to Claude, ChatGPT or n8n, authenticated with a per-shop `fb_…` token.
+> Twenty-two tools.
 > It is a thin relay over the public REST API: no business rule lives here, and
 > **a draft is never issued on the model's word alone** — emission needs a token
 > allowed to emit and a six-digit code the shop owner reads in the app. Published in the official MCP Registry as
@@ -19,8 +20,9 @@ Serveur MCP distant pour **FactureApp**, le logiciel de facturation et de
 gestion de stock marocain. Il permet à un assistant — Claude, ChatGPT, n8n — de
 lire le catalogue, les documents, les clients et le stock d'une boutique, et
 mener le cycle de vie d'un brouillon — créer, corriger, supprimer, dupliquer,
-créditer par un avoir —, suivre l'encours d'un client, et émettre un brouillon
-avec l'accord du commerçant. Seize outils.
+créditer par un avoir —, suivre et régler le crédit d'un client, gérer les
+factures fournisseurs et la TVA, et émettre un brouillon avec l'accord du
+commerçant. Vingt-deux outils.
 
 - Adresse : `https://mcp.factureapp.ma/mcp` (transport Streamable HTTP)
 - Registre officiel : `ma.factureapp/facturation`
@@ -43,7 +45,13 @@ avec l'accord du commerçant. Seize outils.
 | `dupliquer_document` | Copie un document en brouillon | écriture |
 | `creer_avoir` | Crée l'avoir d'une facture émise | écriture |
 | `encaisser` | Enregistre un règlement total ou partiel sur un document émis | écriture |
-| `solde_client` | Encours d'un client : facturé, payé, reste, retards | lecture |
+| `solde_client` | Encours d'un client : facturé, payé, reste, retards, plafond et disponible | lecture |
+| `credit_client` | Crédit d'un client : plafond, encours, disponible, dépassement | lecture |
+| `definir_credit_client` | Règle le plafond de crédit (0 à 100 000 000 DH) ou l'efface avec null | écriture |
+| `lister_factures_fournisseur` | Factures fournisseurs : filtres fournisseur, période et annulation | lecture |
+| `creer_facture_fournisseur` | Enregistre une facture fournisseur (Pro), TVA 20/10/0 et TTC calculés | écriture |
+| `annuler_facture_fournisseur` | Annule une facture fournisseur sans l'effacer | écriture |
+| `resume_tva` | TVA collectée, déductible et solde d'une période | lecture |
 | `lire_document` | En-tête, lignes et paiements d'un document de la boutique | lecture |
 | `emettre` | Émet un brouillon avec un code à six chiffres lu par le commerçant ; sans code, ouvre la demande | confirmation |
 

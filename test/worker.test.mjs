@@ -52,12 +52,12 @@ const poster = (corps, entetes = {}) =>
 
 const AUTH = { authorization: 'Bearer fb_test' }
 
-test('la racine décrit le serveur et ses seize outils', async () => {
+test('la racine décrit le serveur et ses vingt-deux outils', async () => {
   const r = await worker.fetch(new Request(`${BASE}/`))
   const fiche = await r.json()
   assert.equal(r.status, 200)
   assert.equal(fiche.adresse, 'https://mcp.factureapp.ma/mcp')
-  assert.equal(fiche.outils.length, 16)
+  assert.equal(fiche.outils.length, 22)
 })
 
 test('initialize négocie la version et porte les instructions', async () => {
@@ -76,15 +76,19 @@ test('une notification reçoit 202 sans corps', async () => {
   assert.equal(await r.text(), '')
 })
 
-test('tools/list expose seize outils sans champ prix', async () => {
+test('tools/list expose vingt-deux outils sans champ prix', async () => {
   const r = await poster({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
   const { result } = await r.json()
   const noms = result.tools.map((o) => o.name).sort()
   assert.deepEqual(noms, [
+    'annuler_facture_fournisseur',
     'catalogue',
+    'credit_client',
     'creer_avoir',
     'creer_brouillon',
     'creer_client',
+    'creer_facture_fournisseur',
+    'definir_credit_client',
     'dupliquer_document',
     'emettre',
     'encaisser',
@@ -92,9 +96,11 @@ test('tools/list expose seize outils sans champ prix', async () => {
     'lire_document',
     'lister_clients',
     'lister_documents',
+    'lister_factures_fournisseur',
     'modifier_brouillon',
     'mouvement_stock',
     'rechercher_article',
+    'resume_tva',
     'solde_client',
     'supprimer_brouillon',
   ])
