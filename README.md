@@ -49,7 +49,7 @@ commerçant. Vingt-deux outils.
 | `credit_client` | Crédit d'un client : plafond, encours, disponible, dépassement | lecture |
 | `definir_credit_client` | Règle le plafond de crédit (0 à 100 000 000 DH) ou l'efface avec null | écriture |
 | `lister_factures_fournisseur` | Factures fournisseurs : filtres fournisseur, période et annulation | lecture |
-| `creer_facture_fournisseur` | Enregistre une facture fournisseur (Pro), TVA 20/10/0 et TTC calculés | écriture |
+| `creer_facture_fournisseur` | Enregistre une facture fournisseur (plans Essentiel et Pro), TVA 20/10/0 et TTC calculés | écriture |
 | `annuler_facture_fournisseur` | Annule une facture fournisseur sans l'effacer | écriture |
 | `resume_tva` | TVA collectée, déductible et solde d'une période | lecture |
 | `lire_document` | En-tête, lignes et paiements d'un document de la boutique | lecture |
