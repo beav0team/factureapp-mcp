@@ -3,7 +3,7 @@
   "name": "ma.factureapp/facturation",
   "title": "FactureApp",
   "description": "Facturation, stock, crédit client, factures fournisseurs et TVA marocains : brouillons, encaissements, classes d’accès, émission sous code.",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "websiteUrl": "https://factureapp.ma/mcp",
   "repository": {
     "url": "https://github.com/beav0team/factureapp-mcp",

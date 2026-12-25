@@ -16,7 +16,7 @@
 // jamais de prix inventé, une clé d'idempotence par commande).
 
 const API = 'https://api.factureapp.ma'
-const VERSION = '1.3.0'
+const VERSION = '1.3.1'
 const PROTOCOLES = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 const DEFAUT = '2025-06-18'
 
@@ -41,11 +41,12 @@ Règles que ce serveur ne transmet pas au modèle :
   de crédit d'un client, corriger ou supprimer un brouillon, le dupliquer, et
   créer l'avoir d'une facture émise. Un brouillon supprimé ou dupliqué ne touche
   jamais un document émis.
-- Les factures fournisseurs et la TVA déductible demandent le palier Pro pour
-  l'écriture : créer une facture fournisseur calcule TVA (20, 10 ou 0) et TTC
-  côté serveur ; une facture fournisseur s'annule, ne se supprime pas.
+- Les factures fournisseurs demandent les paliers Essentiel ou Pro pour
+  l'écriture ; la TVA déductible (resume_tva) demande le palier Pro : créer une
+  facture fournisseur calcule TVA (20, 10 ou 0) et TTC côté serveur ; une
+  facture fournisseur s'annule, ne se supprime pas.
 - « resume_tva » rend la TVA collectée, la TVA déductible et le solde d'une
-  période ; la période par défaut est le mois en cours.
+  période ; la période par défaut est le mois en cours (palier Pro requis).
 - Chaque outil annonce sa classe : « Lecture seule », « Écriture » ou
   « Confirmation du commerçant ». Annoncez la classe à l'utilisateur avant
   d'appeler un outil d'écriture, et ne présentez jamais une émission comme
@@ -453,7 +454,7 @@ const OUTILS = [
     acces: 'ecriture',
     title: 'Créer une facture fournisseur',
     description:
-      "Enregistre une facture fournisseur (palier Pro). La TVA 20, 10 ou 0 % et le TTC sont calculés côté serveur. Un bon de réception n'est pas une facture ; la facture fournisseur alimente la TVA déductible.",
+      "Enregistre une facture fournisseur (plans Essentiel et Pro). La TVA 20, 10 ou 0 % et le TTC sont calculés côté serveur. Un bon de réception n'est pas une facture ; la facture fournisseur alimente la TVA déductible.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -496,7 +497,7 @@ const OUTILS = [
     acces: 'lecture',
     title: 'Résumé TVA d’une période',
     description:
-      "TVA collectée sur les documents émis (avoirs en négatif), TVA déductible des factures fournisseurs non annulées, solde, TVA à payer ou crédit de TVA. Par défaut le mois en cours.",
+      "TVA collectée sur les documents émis (avoirs en négatif), TVA déductible des factures fournisseurs non annulées, solde, TVA à payer ou crédit de TVA. Par défaut le mois en cours. Palier Pro requis.",
     inputSchema: {
       type: 'object',
       properties: {
