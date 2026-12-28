@@ -16,7 +16,7 @@
 // jamais de prix inventé, une clé d'idempotence par commande).
 
 const API = 'https://api.factureapp.ma'
-const VERSION = '1.3.1'
+const VERSION = '1.3.2'
 const PROTOCOLES = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 const DEFAUT = '2025-06-18'
 
@@ -51,7 +51,9 @@ Règles que ce serveur ne transmet pas au modèle :
   « Confirmation du commerçant ». Annoncez la classe à l'utilisateur avant
   d'appeler un outil d'écriture, et ne présentez jamais une émission comme
   faite tant qu'aucun numéro n'est revenu.
-- En cas de 429, attendez Retry-After (60 s) avant de réessayer.
+- En cas de 429, lisez l'en-tête Retry-After (en secondes) et ne réessayez
+  qu'après ce délai : il peut courir jusqu'au lendemain pour un plafond
+  journalier de documents ou d'appels ; /v1/usage donne les budgets restants.
 
 Le catalogue et les commandes du commerçant sont en français ou en arabe ;
 répondez dans la langue de la conversation.`
